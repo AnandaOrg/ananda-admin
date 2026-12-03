@@ -7,7 +7,6 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
-import { useUndoOwner } from '@/app/(app)/customers/useUndoOwner';
 import { useFmt, iso } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { PROFORMA_LANGUAGES, defaultProformaLanguage, type ProformaLanguage } from '@ananda/shared';
@@ -76,7 +75,7 @@ export function AddCustomerSheet({ open, onClose }: { open: boolean; onClose: ()
   const t = useTranslations('customers');
   const tc = useTranslations('common');
   const router = useRouter();
-  const { isBroker } = useSession();
+  const { isBroker, me } = useSession();
   const { date } = useFmt();
   const country = useCountryName();
   const [f, setF] = useState(EMPTY);
@@ -176,16 +175,10 @@ export function AddCustomerSheet({ open, onClose }: { open: boolean; onClose: ()
       },
     },
   );
-  const undoClaim = useUndoOwner('claim');
-  const claim = useAction((id: string) => api.post(`/customers/${id}/claim`).then(() => id), {
-    success: t('claimed'),
-    successAction: (id) => ({ label: tc('undo'), onClick: () => undoClaim.mutate(id) }),
-    onDone: () => {
-      const id = existing?.id;
-      close();
-      router.push(`/sales/new?customer=${id}`);
-    },
-  });
+  // Royi Q07 / Q10: a broker asks an Admin for a free customer, or for another broker's customer with a reason.
+  const claim = useAction((id: string) => api.post(`/customers/${id}/claim`).then(() => id), { success: t('claimed'), onDone: () => close() });
+  const [why, setWhy] = useState('');
+  const takeOver = useAction((id: string) => api.post(`/customers/${id}/take-over`, { reason: why.trim() }), { success: t('add.takeOverSent'), onDone: () => close() });
 
   function submit() {
     const e: Partial<Record<Key, string>> = {};
@@ -368,6 +361,14 @@ export function AddCustomerSheet({ open, onClose }: { open: boolean; onClose: ()
                   {t('add.claimNext')}
                 </span>
                 <ActionError action={claim} />
+              </>
+            ) : isBroker && existing.brokerId && existing.brokerId !== me.user.id && existing.status === 'active' ? (
+              <>
+                <TextField label={t('add.takeOverReason')} placeholder={t('add.takeOverPh')} value={why} onChange={(e) => setWhy(e.target.value)} maxLength={1000} error={takeOver.fields.reason} />
+                <Button variant="primary" writes disabled={!why.trim()} busy={takeOver.busy} onClick={() => takeOver.mutate(existing.id)}>
+                  {t('add.takeOver')}
+                </Button>
+                <ActionError action={takeOver} />
               </>
             ) : !isBroker ? (
               <Link href={`/customers/${existing.id}`} className="an-btn primary keep" onClick={close}>

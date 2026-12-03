@@ -113,6 +113,7 @@ export class EventsService {
         endsOn: r.endsOn,
         place: r.place,
         kind: r.kind,
+        sellers: r.sellers,
         status: statusOf(r, today),
         brokers: r.brokerIds.map((id) => ({ id, name: names.get(id) ?? '' })),
         stockUnits: Number(l?.units ?? 0),
@@ -196,10 +197,11 @@ export class EventsService {
       .map((s) => {
         const units = sumOf(s.units);
         // A13: event sales earn the normal commission; each sale also writes a Ready to pay entry.
-        return { brokerId: s.brokerId, name: s.name, units, cartons: Math.floor(units / UNITS_PER_CARTON), byFlavour: s.units, commissionCents: units * rules.commissionPerUnitCents, salesCents: takenBy.get(s.brokerId) ?? 0 };
+        // Staff sales (A13) earn nothing.
+        return { brokerId: s.brokerId, name: s.name, units, cartons: Math.floor(units / UNITS_PER_CARTON), byFlavour: s.units, commissionCents: e.sellers === 'staff' ? 0 : units * rules.commissionPerUnitCents, salesCents: takenBy.get(s.brokerId) ?? 0 };
       });
     return {
-      event: { id: e.id, name: e.name, startsOn: e.startsOn, endsOn: e.endsOn, place: e.place, kind: e.kind, status: statusOf(e), createdAt: e.createdAt },
+      event: { id: e.id, name: e.name, startsOn: e.startsOn, endsOn: e.endsOn, place: e.place, kind: e.kind, sellers: e.sellers, status: statusOf(e), createdAt: e.createdAt },
       brokers: e.brokerIds.map((a) => ({ id: a, name: names.get(a) ?? '' })),
       stock: FLAVOURS.map((f) => ({ flavour: f, units: atEvent[f], cartons: Math.floor(atEvent[f] / UNITS_PER_CARTON), movedUnits: moved[f], soldUnits: sold[f] })),
       totals: { stockUnits: sumOf(atEvent), soldUnits: sumOf(sold), movedUnits: sumOf(moved), salesCents: linked },
@@ -225,11 +227,13 @@ export class EventsService {
 
   async create(auth: AuthContext, input: EventInput) {
     if (input.endsOn < input.startsOn) throw new BadRequestException({ message: 'Check the highlighted fields', fields: { endsOn: 'The end date is before the start date' } });
-    const brokerIds = [...new Set(input.brokerIds)];
+    const sellers = input.sellers ?? 'brokers';
+    // When ANANDA staff sell, no broker is invited (Royi A13).
+    const brokerIds = sellers === 'staff' ? [] : [...new Set(input.brokerIds)];
     await this.assertBrokers(brokerIds);
     return this.db.transaction(async (tx) => {
-      const [row] = await tx.insert(events).values({ name: input.name, startsOn: input.startsOn, endsOn: input.endsOn, place: input.place, kind: input.kind, brokerIds, createdById: auth.user.id }).returning();
-      await this.audit.log(auth, { category: 'events', action: 'event_created', recordType: 'event', recordId: row.id, recordLabel: row.name, meta: { startsOn: row.startsOn, endsOn: row.endsOn, place: row.place, kind: row.kind, brokerIds } }, tx);
+      const [row] = await tx.insert(events).values({ name: input.name, startsOn: input.startsOn, endsOn: input.endsOn, place: input.place, kind: input.kind, sellers, brokerIds, createdById: auth.user.id }).returning();
+      await this.audit.log(auth, { category: 'events', action: 'event_created', recordType: 'event', recordId: row.id, recordLabel: row.name, meta: { startsOn: row.startsOn, endsOn: row.endsOn, place: row.place, kind: row.kind, sellers, brokerIds } }, tx);
       await this.notify.send('event', { users: brokerIds }, { event: row.name, startsOn: row.startsOn, endsOn: row.endsOn, place: row.place }, `/events/${row.id}`, tx);
       return { id: row.id };
     });
@@ -264,13 +268,16 @@ export class EventsService {
     });
   }
 
-  /** Cartons sold at the event by an invited broker (FR-EVT-3). */
-  async recordSale(auth: AuthContext, id: string, brokerId: string, cartons: CartonsByFlavour, amountNetCents: number) {
+  /** Cartons sold at the event by an invited broker, or by ANANDA staff with no commission (FR-EVT-3, A13). */
+  async recordSale(auth: AuthContext, id: string, brokerIdIn: string | undefined, cartons: CartonsByFlavour, amountNetCents: number) {
     const units = this.units(cartons);
     if (sumOf(units) === 0) throw new BadRequestException({ message: 'Enter the cartons sold', fields: { cartons: 'Enter the cartons sold' } });
     return this.db.transaction(async (tx) => {
       const e = await this.load(auth, id, tx, true);
-      if (!e.brokerIds.includes(brokerId)) throw new BadRequestException({ message: 'Choose a broker invited to this event', fields: { brokerId: 'Choose a broker invited to this event' } });
+      const staff = e.sellers === 'staff';
+      // Staff events: the sale is the person recording it, and it earns no commission.
+      const brokerId = staff ? auth.user.id : (brokerIdIn ?? '');
+      if (!staff && !e.brokerIds.includes(brokerId)) throw new BadRequestException({ message: 'Choose a broker invited to this event', fields: { brokerId: 'Choose a broker invited to this event' } });
       const atEvent = await this.stock.inStock(tx, id);
       const fields: Record<string, string> = {};
       for (const f of FLAVOURS) if (units[f] > atEvent[f]) fields[`cartons.${f}`] = `Only ${Math.floor(atEvent[f] / UNITS_PER_CARTON)} cartons at the event`;
@@ -295,6 +302,7 @@ export class EventsService {
         },
         tx,
       );
+      if (staff) return { ok: true, cartons: sumOf(units) / UNITS_PER_CARTON, commissionCents: 0, netCents: amountNetCents };
       // A13: brokers sell at events with the normal commission, payable straight away (no customer payment to wait for).
       const rules = await this.settings.rules(tx);
       const total = sumOf(units);

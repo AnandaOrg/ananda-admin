@@ -310,6 +310,14 @@
   },
   "searchNone": "אין תוצאות עבור “{q}”",
   "notify": {
+    "claim_request": {
+      "title": "{broker} מבקש לקחת את {customer}",
+      "body": "לקוח פנוי · ממתין לאישורך"
+    },
+    "take_over_request": {
+      "title": "{broker} מבקש להעביר אליו את {customer}",
+      "body": "כעת אצל {owner} · ממתין לאישורך"
+    },
     "customer_approval": {
       "title": "{broker} רוצה להוסיף את {customer}",
       "body": "{vatValid, select, yes {לקוח חדש · מספר המע״מ תקין} other {לקוח חדש}}"
@@ -463,7 +471,7 @@
     },
     "approved": {
       "title": "אושר: {label}",
-      "body": "{kind, select, new_customer {אפשר להתחיל מכירה.} special_price {הפרופורמה תשתמש במחיר שאושר.} other {הלקוח קיבל את הפרופורמה המתוקנת.}}"
+      "body": "{kind, select, new_customer {אפשר להתחיל מכירה.} claim {אפשר להתחיל מכירה.} take_over {אפשר להתחיל מכירה.} special_price {הפרופורמה תשתמש במחיר שאושר.} other {הלקוח קיבל את הפרופורמה המתוקנת.}}"
     },
     "declined": {
       "title": "נדחה: {label}",

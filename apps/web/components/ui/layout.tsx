@@ -52,8 +52,22 @@ export function Card({ title, action, children, className = '', flush, id }: { t
   );
 }
 
+/**
+ * A tile label that stays on one line while it fits and otherwise breaks only after its comma
+ * ("Продажби, месец" → "Продажби," / "месец"): each half is kept together instead of a fixed line break.
+ */
+export function KpiLabel({ text }: { text: string }) {
+  const i = text.lastIndexOf(', ');
+  if (i < 0) return <>{text}</>;
+  return (
+    <>
+      <span className="nowrap">{text.slice(0, i + 1)}</span> <span className="nowrap">{text.slice(i + 2)}</span>
+    </>
+  );
+}
+
 /** `chevron`: the tile opens something (prototype: a small › in the top corner). */
-export function KpiTile({ label, value, sub, subTone, valueTone, link, linkAccent, tip, onClick, chevron }: { label: string; value: ReactNode; sub?: ReactNode; subTone?: 'good' | 'bad'; valueTone?: 'good' | 'bad'; link?: { href: string; label: string }; linkAccent?: boolean; tip?: string; onClick?: () => void; chevron?: boolean }) {
+export function KpiTile({ label, value, sub, subTone, valueTone, link, linkAccent, tip, onClick, chevron }: { label: string; value: ReactNode; sub?: ReactNode; subTone?: 'good' | 'bad' | 'warn'; valueTone?: 'good' | 'bad'; link?: { href: string; label: string }; linkAccent?: boolean; tip?: string; onClick?: () => void; chevron?: boolean }) {
   return (
     <div className={`an-kpi ${onClick ? 'clk' : ''} ${chevron ? 'has-go' : ''}`} onClick={onClick}>
       {chevron && (
@@ -62,7 +76,9 @@ export function KpiTile({ label, value, sub, subTone, valueTone, link, linkAccen
         </span>
       )}
       <div className="top">
-        <span>{label}</span>
+        <span>
+          <KpiLabel text={label} />
+        </span>
         {link && (
           <Link href={link.href} className={linkAccent ? 'y' : ''} aria-label={link.label}>
             <span className="lbl">{link.label}</span>
@@ -544,13 +560,18 @@ export function EmptyState({ icon, title, text, action, done }: { icon?: Phospho
   );
 }
 
-export function Banner({ tone = 'info', children, sub, action }: { tone?: 'info' | 'bad'; children: ReactNode; sub?: ReactNode; action?: { label: string; onClick?: () => void; href?: string } }) {
+/**
+ * A note across the page. `warn` (amber) for something late or blocked, `blue` for a decision waiting
+ * on you; `buttons` sit under the text (e.g. "Open P-0004 · Ask supplier", "Review · Approve").
+ */
+export function Banner({ tone = 'info', children, sub, action, buttons }: { tone?: 'info' | 'bad' | 'warn' | 'blue'; children: ReactNode; sub?: ReactNode; action?: { label: string; onClick?: () => void; href?: string }; buttons?: ReactNode }) {
   return (
-    <div className={`an-banner ${tone === 'bad' ? 'bad' : ''}`} role={tone === 'bad' ? 'alert' : undefined}>
-      <Icon as={tone === 'bad' ? WarningCircle : Info} />
+    <div className={`an-banner ${tone === 'info' ? '' : tone}`} role={tone === 'bad' ? 'alert' : undefined}>
+      <Icon as={tone === 'bad' || tone === 'warn' ? WarningCircle : Info} />
       <span className="grow">
         {children}
         {sub && <span className="sub">{sub}</span>}
+        {buttons && <span className="an-banner-btns">{buttons}</span>}
       </span>
       {action &&
         (action.href ? (

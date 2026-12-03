@@ -12,6 +12,7 @@ export interface Attention {
   canIssue?: boolean;
   canAllocate?: boolean;
   canRecord?: boolean;
+  canAsk?: boolean;
   tone?: 'bad' | 'warn';
   purchase?: { id: string; number: string; status: string } | null;
   numbers?: string[];
@@ -20,7 +21,7 @@ export interface Attention {
 }
 
 export interface OkRow {
-  kind: 'new_customer' | 'special_price' | 'correction' | 'payment';
+  kind: 'new_customer' | 'special_price' | 'correction' | 'claim' | 'take_over' | 'payment';
   id: string;
   status: 'pending' | 'approved' | 'declined';
   decidedAt?: string | null;
@@ -31,7 +32,7 @@ export interface OkRow {
   orderNumber?: string | null;
   reason?: string | null;
   totalCents?: number | null;
-  summary?: { vat?: 'valid' | 'invalid' | 'unchecked' | 'none'; unitPriceCents?: number; tierUnitPriceCents?: number; fewer?: Flavour[]; more?: Flavour[] };
+  summary?: { vat?: 'valid' | 'invalid' | 'unchecked' | 'none'; unitPriceCents?: number; tierUnitPriceCents?: number; fewer?: Flavour[]; more?: Flavour[]; freeSince?: string | null; owner?: string | null };
 }
 
 export interface Step {

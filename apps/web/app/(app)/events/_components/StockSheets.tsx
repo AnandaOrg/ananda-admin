@@ -82,9 +82,11 @@ export function SaleSheet({ data, open, onClose }: { data: EventDetail; open: bo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const max: CartonsByFlavour = Object.fromEntries(data.stock.map((s) => [s.flavour, s.cartons]));
+  // ANANDA staff sell (A13): no broker to choose and no commission; the sale is the person recording it.
+  const staff = data.event.sellers === 'staff';
   const name = data.brokers.find((a) => a.id === brokerId)?.name ?? '';
-  const act = useAction(() => api.post<{ cartons: number; commissionCents: number }>(`/events/${data.event.id}/sales`, { brokerId, cartons, amountNetCents: amount }), {
-    success: (r) => t('sale.done', { n: r.cartons, name: iso(name), amount: iso(money(r.commissionCents)) }),
+  const act = useAction(() => api.post<{ cartons: number; commissionCents: number }>(`/events/${data.event.id}/sales`, { brokerId: staff ? undefined : brokerId, cartons, amountNetCents: amount }), {
+    success: (r) => (staff ? t('sale.doneStaff', { n: r.cartons }) : t('sale.done', { n: r.cartons, name: iso(name), amount: iso(money(r.commissionCents)) })),
     onDone: onClose,
   });
   if (!open) return null;
@@ -100,18 +102,18 @@ export function SaleSheet({ data, open, onClose }: { data: EventDetail; open: bo
       footer={
         <>
           <Button onClick={onClose}>{tc('cancel')}</Button>
-          <Button variant="primary" busy={act.isPending} disabled={n === 0 || !brokerId || amount == null || amount < 0} onClick={() => act.mutate(undefined)}>
+          <Button variant="primary" busy={act.isPending} disabled={n === 0 || (!staff && !brokerId) || amount == null || amount < 0} onClick={() => act.mutate(undefined)}>
             {t('sale.submit')}
           </Button>
         </>
       }
     >
-      {data.brokers.length === 0 ? (
+      {!staff && data.brokers.length === 0 ? (
         <Banner>{t('sale.noBrokers')}</Banner>
       ) : (
         <>
-          <Select label={t('sale.broker')} value={brokerId} onChange={(e) => setBrokerId(e.target.value)} placeholder={t('sale.brokerPlaceholder')} options={data.brokers.map((a) => ({ value: a.id, label: a.name }))} error={act.fields.brokerId} />
-          <span className="body-sm muted">{t('sale.help')}</span>
+          {!staff && <Select label={t('sale.broker')} value={brokerId} onChange={(e) => setBrokerId(e.target.value)} placeholder={t('sale.brokerPlaceholder')} options={data.brokers.map((a) => ({ value: a.id, label: a.name }))} error={act.fields.brokerId} />}
+          <span className="body-sm muted">{staff ? t('sale.helpStaff') : t('sale.help')}</span>
           <CartonsEditor value={cartons} onChange={setCartons} max={max} only={data.stock.filter((s) => s.cartons > 0).map((s) => s.flavour)} />
           <div className="row between body-sm">
             <span className="muted">{tc('total')}</span>

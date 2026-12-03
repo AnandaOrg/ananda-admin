@@ -190,7 +190,15 @@
       "before_shipping": "100% לפני משלוח",
       "half_before_shipping": "50% עכשיו, 50% לפני משלוח",
       "after_delivery_30": "30 ימים לאחר אספקה"
-    }
+    },
+    "purchaseLate": "המלאי מגיע בהזמנת הרכש {number} מ־{supplier}, שמאחרת כבר {n, plural, one {יום אחד} other {# ימים}}. הקצו את המלאי כאן כשהוא מגיע.",
+    "openPurchase": "פתיחת {number}",
+    "askSupplier": "פנייה לספק",
+    "correctionPending": "תיקון ממתין",
+    "correctionWaiting": "תיקון ממתין לאישורך",
+    "correctionAsked": "{name} ביקש לשנות את הקרטונים: {changes}.",
+    "correctionBecause": "סיבה: {reason}.",
+    "correctionLocked": "השליחה למחסן נעולה עד שתאשרו או תדחו את התיקון."
   },
   "flow": {
     "payment_request": "בקשת תשלום נשלחה",
@@ -246,7 +254,8 @@
     "unlocksAfterRequest": "נפתח כשבקשת התשלום נשלחת",
     "unlocksAfterFull": "נפתח לאחר תשלום המקדמה והיתרה",
     "unlocksRest": "נפתח כשהיתרה משולמת: {left}",
-    "whenDeliveredAfter": "לאחר אספקה · לתשלום תוך 30 יום"
+    "whenDeliveredAfter": "לאחר אספקה · לתשלום תוך 30 יום",
+    "waitingStockLate": "ממתין ל־{flavours} · {purchase}, באיחור של {n, plural, one {יום אחד} other {# ימים}}"
   },
   "money": {
     "total": "סה״כ כולל מע״מ",

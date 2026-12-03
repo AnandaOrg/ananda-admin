@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import { canView, isoDate, type Flavour } from '@ananda/shared';
 import { InjectDb, type Db } from '../db/db.module';
-import { bankBalances, commissionEntries, customers, orderLines, orders, payables, purchases, roles, suppliers, users } from '../db/schema';
+import { bankBalances, commissionEntries, customers, orderLines, orders, payables, purchases, roles, supplierMessages, suppliers, users } from '../db/schema';
 import { FiguresService, OWED_STATUSES, outstandingSql, periodOf, type Period } from '../core/figures.service';
 import { asOfNow } from '../core/as-of';
 import { StockService } from '../core/stock.service';
@@ -23,6 +23,8 @@ type Attention = {
 };
 
 const DAY = 86_400_000;
+/** Royi C3: a late purchase whose supplier hasn't answered for this many days gets its own row. */
+const NO_REPLY_DAYS = 7;
 const daysSince = (d: string | Date | null) => (d ? Math.max(0, Math.floor((asOfNow().getTime() - new Date(d).getTime()) / DAY)) : 0);
 
 /** Same period one year earlier, up to the same day (year to date compares with year to date). */
@@ -231,6 +233,27 @@ export class HomeService {
             waitingCustomers: waiting.map((w) => w.customerName).filter(Boolean),
           })),
         });
+
+        // No reply: the last e-mail to the supplier about a late purchase is unanswered after a week.
+        const msgs = await this.db
+          .select({ purchaseId: supplierMessages.purchaseId, createdAt: supplierMessages.createdAt, resolvedAt: supplierMessages.resolvedAt })
+          .from(supplierMessages)
+          .where(inArray(supplierMessages.purchaseId, ids))
+          .orderBy(desc(supplierMessages.createdAt));
+        const noReply = late
+          .map((p) => ({ p, last: msgs.find((m) => m.purchaseId === p.id) }))
+          .filter((x) => x.last && !x.last.resolvedAt && daysSince(x.last.createdAt) >= NO_REPLY_DAYS)
+          .map(({ p, last }) => ({ id: p.id, number: p.number, supplierName: p.supplierName, askedAt: last!.createdAt, askedDays: daysSince(last!.createdAt), daysLate: daysSince(p.expectedOn) }));
+        if (noReply.length)
+          out.push({
+            kind: 'no_reply',
+            count: noReply.length,
+            detail: noReply[0].number,
+            oldestDays: noReply[0].askedDays,
+            canAsk: auth.perms.areas.purchasing === 'edit',
+            link: `/purchasing/${noReply[0].id}`,
+            items: noReply,
+          });
       }
     }
 

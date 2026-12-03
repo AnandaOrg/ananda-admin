@@ -136,6 +136,8 @@ export const eventSchema = z.object({
   endsOn: isoDay,
   place: required(),
   kind: z.enum(['event', 'festival']),
+  /** Royi A13: brokers sell (with commission) or ANANDA staff sell (no commission). */
+  sellers: z.enum(['brokers', 'staff']).default('brokers'),
   brokerIds: z.array(id).default([]),
 });
 export const eventStockSchema = z.object({ direction: z.enum(['to_event', 'back']), cartons: cartonsSchema });

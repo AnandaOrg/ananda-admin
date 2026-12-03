@@ -106,3 +106,4 @@
 
 .sales-deliv { margin-block-end: var(--space-3); font-variant-numeric: tabular-nums; }
 .sales-tot > span.sales-deliv-head:first-child { color: var(--text); font-weight: 500; }
+.an-banner .sub .sales-late { display: block; margin-top: var(--space-1); font-size: 13px; color: var(--text); }

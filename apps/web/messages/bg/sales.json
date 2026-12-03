@@ -190,7 +190,15 @@
       "before_shipping": "100% преди изпращане",
       "half_before_shipping": "50% сега, 50% преди изпращане",
       "after_delivery_30": "30 дни след доставка"
-    }
+    },
+    "purchaseLate": "Идва със заявка {number} от {supplier}, която закъснява вече с {n, plural, one {# ден} other {# дни}}. Разпределете наличността тук, когато пристигне.",
+    "openPurchase": "Отвори {number}",
+    "askSupplier": "Попитай доставчика",
+    "correctionPending": "Чака корекция",
+    "correctionWaiting": "Корекция чака вашето одобрение",
+    "correctionAsked": "{name} поиска промяна на кашоните: {changes}.",
+    "correctionBecause": "Причина: {reason}.",
+    "correctionLocked": "Изпращането към склада е заключено, докато одобрите или откажете корекцията."
   },
   "flow": {
     "payment_request": "Заявката за плащане е изпратена",
@@ -246,7 +254,8 @@
     "unlocksAfterRequest": "Отключва се след изпращане на искането за плащане",
     "unlocksAfterFull": "Отключва се, когато авансът и остатъкът са платени",
     "unlocksRest": "Отключва се, когато остатъкът е платен: {left}",
-    "whenDeliveredAfter": "След доставка · падеж 30 дни по-късно"
+    "whenDeliveredAfter": "След доставка · падеж 30 дни по-късно",
+    "waitingStockLate": "Чака {flavours} · {purchase}, закъснява с {n, plural, one {# ден} other {# дни}}"
   },
   "money": {
     "total": "Общо с ДДС",

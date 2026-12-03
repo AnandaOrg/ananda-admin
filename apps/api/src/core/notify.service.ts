@@ -55,6 +55,8 @@ export const NOTIFY_DATA = {
   commission_paid: { amountCents: N, order: S, customer: S },
   commission_paid_undone: {},
   sent_for_approval: { customer: S },
+  claim_request: { broker: S, customer: S },
+  take_over_request: { broker: S, customer: S, owner: S },
   commission_sent: { amountCents: N },
   broker_setup_done: { admin: S },
   event: { event: S, startsOn: S, endsOn: S, place: S },
@@ -107,6 +109,10 @@ export const NOTIFY_KINDS: { [K in NotifyKind]: { title: (d: NotifyData[K]) => s
   customer_approval: { title: (d) => `${d.broker} wants to add ${d.customer}`, body: (d) => (d.vatValid === 'yes' ? 'New customer · VAT valid' : 'New customer') },
   /** Admin: a broker asks for a special price. data: order, reason (the broker's words) */
   special_price_request: { title: (d) => `Special price for ${d.order}`, body: (d) => String(d.reason) },
+  /** Admin: a broker asks to claim a free customer (Royi Q07). data: broker, customer */
+  claim_request: { title: (d) => `${d.broker} asks to claim ${d.customer}`, body: () => 'Free customer · needs your OK' },
+  /** Admin: a broker asks to take over another broker's customer (Royi Q10). data: broker, customer, owner */
+  take_over_request: { title: (d) => `${d.broker} asks to take over ${d.customer}`, body: (d) => `Now with ${d.owner} · needs your OK` },
   /** Admin: a broker asks for a correction. data: order, reason (the broker's words) */
   correction_request: { title: (d) => `Correction for ${d.order}`, body: (d) => String(d.reason) },
   /** Admin: a broker uploaded a document on an order. data: broker, doc (English label), docKind (purchase_order | signed_order | payment_proof | delivery | other), order, customer */
@@ -186,7 +192,12 @@ export const NOTIFY_KINDS: { [K in NotifyKind]: { title: (d: NotifyData[K]) => s
   /** Broker: an Admin approved a request. data: label (customer or order), kind (new_customer | special_price | correction) */
   approved: {
     title: (d) => `Approved: ${d.label}`,
-    body: (d) => (d.kind === 'new_customer' ? 'You can start a sale.' : d.kind === 'special_price' ? 'The proforma will use the approved price.' : 'The customer received the corrected proforma.'),
+    body: (d) =>
+      d.kind === 'new_customer' || d.kind === 'claim' || d.kind === 'take_over'
+        ? 'You can start a sale.'
+        : d.kind === 'special_price'
+          ? 'The proforma will use the approved price.'
+          : 'The customer received the corrected proforma.',
   },
   /** Broker: an Admin declined a request. data: label, kind, reason (code), why (English reason), message ('' none), hasMessage */
   declined: { title: (d) => `Declined: ${d.label}`, body: (d) => [d.why, d.message].filter(Boolean).join(' · ') },

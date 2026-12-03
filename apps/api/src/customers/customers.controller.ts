@@ -30,6 +30,7 @@ const formSchema = z.object({
   brokerId: z.union([z.literal('none'), z.string().uuid()]).optional(),
 });
 const vatCheckSchema = z.object({ vatNumber: req(20), country: z.string().trim().max(2).optional() });
+const takeOverSchema = z.object({ reason: req(1000) });
 const changeBrokerSchema = z.object({ brokerId: z.union([z.literal('none'), z.string().uuid()]), reason: req(60), note: opt(2000) });
 const contactSchema = z.object({ name: z.string().trim().min(1).max(200), role: z.string().max(100).optional(), phone: z.string().max(40).optional(), email: z.string().email().optional() });
 
@@ -79,6 +80,15 @@ export class CustomersController {
   @HttpCode(200)
   claim(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
     return this.customers.claim(auth, id);
+  }
+
+  /** A broker asks an Admin to move another broker's customer to them (Royi Q10). */
+  @Access('edit', 'customers')
+  @Post(':id/take-over')
+  @HttpCode(200)
+  takeOver(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(takeOverSchema)) body: z.infer<typeof takeOverSchema>) {
+    if (auth.perms.scope !== 'own') throw new ForbiddenException({ message: 'Admins change the broker directly' });
+    return this.customers.requestTakeOver(auth, id, body.reason);
   }
 
   @Access('edit', 'customers')

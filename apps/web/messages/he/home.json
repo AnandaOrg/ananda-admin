@@ -16,7 +16,7 @@
     "lateOfIt": "{amount} מתוכו באיחור",
     "late": "{amount} באיחור",
     "nothingLate": "אין פריטים באיחור",
-    "salesYear": "מכירות השנה",
+    "salesYear": "מכירות ששולמו השנה",
     "vsLastYear": "{pct}% לעומת השנה שעברה",
     "salesYearSub": "{n, plural, one {עסקה אחת ששולמה} other {# עסקאות ששולמו}}, ללא מע״מ",
     "dealProfit": "רווחיות עסקאות השנה",
@@ -58,6 +58,10 @@
     "new_customer": "לקוח חדש",
     "special_price": "מחיר מיוחד",
     "correction": "תיקון",
+    "claim": "לקיחת לקוח",
+    "take_over": "בקשת העברה",
+    "freeSince": "פנוי מאז {date}",
+    "nowWith": "כעת אצל {name}",
     "payment": "התשלום התקבל?",
     "confirmPayment": "אישור תשלום",
     "confirm": "אישור",
@@ -85,6 +89,10 @@
     "issueAll": "הפקת כל {n} ששולמו",
     "late_purchases": "הזמנות רכש באיחור",
     "lateSub": "{number} · {n, plural, one {יום אחד} other {{n} ימים}} באיחור",
+    "no_reply": "אין תשובה על {number}",
+    "noReplyMore": "אין תשובה על {number} ועוד {n}",
+    "askedAgo": "פנינו לספק לפני {n, plural, one {יום אחד} other {# ימים}}",
+    "askAgain": "לשאול שוב",
     "reorder": "טעמים להזמנה חוזרת",
     "monthsLeft": "נותרו {n, plural, one {חודש אחד} other {{n} חודשים}}",
     "runsOut": "נגמר ב-{date}, לפני שרכש יכול להגיע",
@@ -179,7 +187,7 @@
     "desc": { "company": "שם, כתובת ולוגו בחשבונות עסקה", "bank": "ה-IBAN שאליו לקוחות משלמים", "supplier": "ממי קונים את הקוקטיילים", "purchase": "המלאי מתקבל; העלות הנחתת מחושבת", "brokers": "הם מקבלים אימייל וקובעים סיסמה בעצמם", "customer": "יש להתחיל במספר המע״מ" }
   },
   "review": {
-    "title": { "new_customer": "לקוח חדש", "special_price": "מחיר מיוחד", "correction": "תיקון" },
+    "title": { "new_customer": "לקוח חדש", "special_price": "מחיר מיוחד", "correction": "תיקון", "claim": "לקיחת לקוח", "take_over": "בקשת העברה" },
     "requestedToday": "התבקש היום, {date}",
     "requestedOn": "התבקש ב-{date}",
     "onOrder": "בהזמנה {number} · {cartons} קרטונים · {units} יחידות",
@@ -198,6 +206,13 @@
     "noMatch": "אין התאמה לפי מע״מ או שם",
     "keeps": "{name} שומר על הלקוח {n} חודשים מכל הזמנה.",
     "reasonOf": "הסיבה של {name}: \"{reason}\"",
+    "brokerNow": "ברוקר כעת",
+    "noneFreeSince": "אין · פנוי מאז {date}",
+    "ownerUntil": "{name} · עד {date}",
+    "lastOrder": "הזמנה אחרונה",
+    "lastOrderWith": "{date} · אצל {name}",
+    "claimNote": "ברוקרים כבר לא יכולים לקחת לקוח פנוי בעצמם. בקשות לקיחה מאושרות באותו יום עבודה.",
+    "takeOverNote": "ההעברה מעבירה את הלקוח, לא את ההזמנות הפתוחות: הן נשארות אצל {owner}.",
     "priceList": "מחירון, {min}–{max} קרטונים",
     "aUnit": "{price} ליחידה",
     "askedFor": "התבקש",
@@ -221,13 +236,17 @@
     "after": {
       "new_customer": "{name} מקבל התראה ויכול להתחיל במכירה.",
       "special_price": "{name} מעודכן; חשבון העסקה משתמש במחיר הזה.",
-      "correction": "הלקוח מקבל את חשבון העסקה המתוקן."
+      "correction": "הלקוח מקבל את חשבון העסקה המתוקן.",
+      "claim": "{name} מקבל התראה, והלקוח משויך ל־{name} ל־{n} חודשים מכל תשלום.",
+      "take_over": "{name} מקבל התראה, וגם הברוקר שהלקוח אצלו כעת. הלקוח משויך ל־{name} ל־{n} חודשים מכל תשלום."
     },
     "whyDecline": "מה סיבת הדחייה?",
     "why": {
       "new_customer": { "already_customer": "כבר לקוח", "wrong_details": "מע״מ או פרטים שגויים", "not_a_fit": "לא מתאים ל-ANANDA" },
       "special_price": { "discount_too_big": "ההנחה גבוהה מדי", "smaller_discount": "הצעת הנחה קטנה יותר", "not_for_customer": "לא ללקוח הזה" },
-      "correction": { "stock_picked": "המלאי כבר לוקט", "customer_confirm": "הלקוח צריך לאשר קודם", "wrong_quantities": "כמויות שגויות" }
+      "correction": { "stock_picked": "המלאי כבר לוקט", "customer_confirm": "הלקוח צריך לאשר קודם", "wrong_quantities": "כמויות שגויות" },
+      "claim": {"other_broker": "ברוקר אחר עובד איתם", "house": "ANANDA שומרת את הלקוח הזה", "not_now": "לא עכשיו"},
+      "take_over": {"owner_active": "הברוקר שלהם עדיין פעיל איתם", "ask_owner": "דברו קודם עם הברוקר שלהם", "not_now": "לא עכשיו"}
     },
     "messageTo": "הודעה ל-{name} (לא חובה)",
     "messagePh": "מה לעשות במקום זאת",

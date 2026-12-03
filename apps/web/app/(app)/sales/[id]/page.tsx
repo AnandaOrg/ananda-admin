@@ -1,6 +1,7 @@
 'use client';
 
 import { use, useEffect, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
@@ -48,6 +49,9 @@ import { NewSaleSheet } from '../NewSaleSheet';
 import { OrderActionSheet, type ActionKey } from './OrderActions';
 import { DocPanel, type DocItem } from './DocPanel';
 import { UploadSheet } from './UploadSheet';
+import { ReviewPanel } from '../../home/ReviewPanel';
+import { useDecision } from '../../home/useDecision';
+import { AskSupplierFor } from '../../purchasing/[id]/PurchaseSheets';
 
 export interface OrderDoc {
   id: string;
@@ -130,7 +134,7 @@ export interface OrderDetail {
   pendingApproval: { id: string; type: string; reason: string | null; payload: Record<string, unknown>; createdAt: string } | null;
   approvals: { id: string; type: string; status: string; declineReason: string | null; declineMessage: string | null; decidedAt: string | null; payload: Record<string, unknown> }[];
   commission: { status: string; amountCents: number }[];
-  waitingFor: { flavour: Flavour; neededUnits: number; availableUnits: number; purchase: { id: string; number: string; expectedOn: string } | null }[];
+  waitingFor: { flavour: Flavour; neededUnits: number; availableUnits: number; purchase: { id: string; number: string; expectedOn: string; supplierName: string; daysLate: number } | null }[];
   timeline: { id: string; at: string; actorName: string | null; action: string; meta: Record<string, unknown> | null }[];
   cancelNote: string | null;
   paper: { company: Record<string, string>; bank: { bank: string; iban: string }; brand?: { logo?: string | null; footer?: string | null }; language?: string };
@@ -150,12 +154,15 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
   const tc = useTranslations('common');
   const router = useRouter();
   const search = useSearchParams();
-  const { canView, isBroker } = useSession();
+  const { canView, canEdit, isBroker, can: may } = useSession();
   const { money, unit, num, date } = useFmt();
   const [action, setAction] = useState<ActionKey | null>(null);
   const [doc, setDoc] = useState<DocItem | null>(null);
   const [upload, setUpload] = useState(false);
   const [edit, setEdit] = useState(search.get('edit') === '1');
+  const [reviewing, setReviewing] = useState<string | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const { approve } = useDecision(undefined, true);
   const q = useQuery({ queryKey: ['orders', id], queryFn: () => api.get<OrderDetail>(`/orders/${id}`) });
 
   // Confirm payment, inline in step 2.
@@ -273,6 +280,10 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
     </div>
   );
 
+  // Waiting for stock: the purchase it waits for (the latest one if several flavours are short).
+  const waitPurchase = d.waitingFor.map((w) => w.purchase).filter((p): p is NonNullable<typeof p> => !!p).sort((a, b) => b.daysLate - a.daysLate)[0] ?? null;
+  const waitFlavours = d.waitingFor.map((w) => w.flavour.toUpperCase()).join(', ');
+
   type FlowStep = { title: string; detail: ReactNode; act?: ReactNode };
   const steps: FlowStep[] = [
     {
@@ -304,8 +315,10 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
       detail: o.sentToWarehouseAt
         ? t('flow.sentWh', { date: date(o.sentToWarehouseAt) })
         : o.status === 'waiting_for_stock'
-          ? d.waitingFor.find((w) => w.purchase)
-            ? t('flow.waitingStockFrom', { purchase: d.waitingFor.find((w) => w.purchase)!.purchase!.number })
+          ? waitPurchase
+            ? waitPurchase.daysLate > 0
+              ? <span className="warn">{t('flow.waitingStockLate', { flavours: waitFlavours, purchase: waitPurchase.number, n: waitPurchase.daysLate })}</span>
+              : t('flow.waitingStockFrom', { purchase: waitPurchase.number })
             : t('flow.waitingStock')
           : o.status === 'ready_to_send'
             ? t('flow.stockHint')
@@ -444,6 +457,15 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
     ) : null;
 
   const pending = d.pendingApproval;
+  // "Ivan asked for fewer KYOTO cartons, 20 → 12, because …" (the correction's own numbers and reason).
+  const correctionText = (p: NonNullable<typeof pending>) => {
+    const pl = p.payload as { from?: Partial<Record<Flavour, number>>; to?: Partial<Record<Flavour, number>> };
+    const changes = FLAVOURS.filter((f) => (pl.from?.[f] ?? 0) !== (pl.to?.[f] ?? 0))
+      .map((f) => `${f.toUpperCase()} ${num(pl.from?.[f] ?? 0)} → ${num(pl.to?.[f] ?? 0)}`)
+      .join(', ');
+    const who = brokerFirst ?? d.broker.name;
+    return [t('order.correctionAsked', { name: who, changes: changes || '—' }), p.reason ? t('order.correctionBecause', { reason: p.reason.trim().replace(/[.!?]+$/, '') }) : null, t('order.correctionLocked')].filter(Boolean).join(' ');
+  };
   const lastDecline = d.approvals.find((a) => a.status === 'declined');
   const kicker = d.houseSale ? (
     t('order.kickerHouse', { number: o.number, date: date(o.createdAt) })
@@ -507,6 +529,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
           <span className="sales-title">
             {customerName}
             <SalesStatus status={o.status} daysLate={o.daysLate} page part={d.delivery.part} />
+            {pending?.type === 'correction' && <Pill tone="info">{t('order.correctionPending')}</Pill>}
           </span>
         }
         actions={
@@ -537,11 +560,54 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
         </div>
       )}
       {o.status === 'waiting_for_stock' && d.waitingFor.length > 0 && (
-        <Banner sub={d.waitingFor.map((w) => `${w.flavour.toUpperCase()}: ${t('order.short', { need: num(w.neededUnits), have: num(w.availableUnits) })}${w.purchase ? ` · ${w.purchase.number} ${t('order.expected', { date: date(w.purchase.expectedOn) })}` : ` · ${t('order.noPurchase')}`}`).join('\n')}>
-          {t('order.waitingTitle')}
+        <Banner
+          tone={waitPurchase && waitPurchase.daysLate > 0 ? 'warn' : 'info'}
+          sub={
+            <>
+              {d.waitingFor.map((w) => `${w.flavour.toUpperCase()}: ${t('order.short', { need: num(w.neededUnits), have: num(w.availableUnits) })}${w.purchase ? ` · ${w.purchase.number} ${t('order.expected', { date: date(w.purchase.expectedOn) })}` : ` · ${t('order.noPurchase')}`}`).join('\n')}
+              {/* Royi D1: say how late the purchase is, then open it or ask the supplier from here. */}
+              {waitPurchase && waitPurchase.daysLate > 0 && <span className="sales-late">{t('order.purchaseLate', { number: waitPurchase.number, supplier: waitPurchase.supplierName, n: waitPurchase.daysLate })}</span>}
+            </>
+          }
+          buttons={
+            waitPurchase && canView('purchasing') ? (
+              <>
+                <Link href={`/purchasing/${waitPurchase.id}`} className="an-btn secondary sm keep">
+                  {t('order.openPurchase', { number: waitPurchase.number })}
+                </Link>
+                {canEdit('purchasing') && (
+                  <Button size="sm" icon={EnvelopeSimple} writes onClick={() => setAsking(waitPurchase.id)}>
+                    {t('order.askSupplier')}
+                  </Button>
+                )}
+              </>
+            ) : undefined
+          }
+        >
+          <b>{t('order.waitingTitle')}</b>
         </Banner>
       )}
-      {pending && <Banner sub={pending.reason ?? undefined}>{t(`order.pending.${pending.type}`)}</Banner>}
+      {pending && pending.type === 'correction' && may('approve') ? (
+        // Royi D2: the Admin decides here, without going back to Overview.
+        <Banner
+          tone="blue"
+          sub={correctionText(pending)}
+          buttons={
+            <>
+              <Button size="sm" onClick={() => setReviewing(pending.id)}>
+                {tc('review')}
+              </Button>
+              <Button size="sm" variant="outline" writes busy={approve.busy && approve.variables === pending.id} onClick={() => approve.mutate(pending.id)}>
+                {tc('approve')}
+              </Button>
+            </>
+          }
+        >
+          <b>{t('order.correctionWaiting')}</b>
+        </Banner>
+      ) : (
+        pending && <Banner sub={pending.reason ?? undefined}>{t(`order.pending.${pending.type}`)}</Banner>
+      )}
       {o.status === 'draft' && lastDecline && (
         <Banner tone="bad" sub={[lastDecline.declineReason && tc(`reasons.decline.${lastDecline.declineReason}`), lastDecline.declineMessage].filter(Boolean).join(' · ')}>
           {t('order.declined')}
@@ -672,6 +738,8 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
 
       <OrderActionSheet action={action} detail={d} onClose={() => setAction(null)} onDeleted={() => router.replace('/sales')} />
       <DocPanel item={doc} detail={d} onClose={() => setDoc(null)} />
+      <ReviewPanel id={reviewing} onClose={() => setReviewing(null)} />
+      <AskSupplierFor purchaseId={asking} askedOn={null} onClose={() => setAsking(null)} />
       <UploadSheet open={upload} detail={d} onClose={() => setUpload(false)} />
       {edit && can('edit') && (
         <NewSaleSheet

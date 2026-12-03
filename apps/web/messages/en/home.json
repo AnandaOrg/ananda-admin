@@ -16,7 +16,7 @@
     "lateOfIt": "{amount} of it late",
     "late": "{amount} late",
     "nothingLate": "Nothing late",
-    "salesYear": "Sales this year",
+    "salesYear": "Paid sales this year",
     "vsLastYear": "{pct}% vs last year",
     "salesYearSub": "{n, plural, one {# paid deal} other {# paid deals}}, excl. VAT",
     "dealProfit": "Deal profit this year",
@@ -58,6 +58,10 @@
     "new_customer": "New customer",
     "special_price": "Special price",
     "correction": "Correction",
+    "claim": "Claim a customer",
+    "take_over": "Take-over request",
+    "freeSince": "free since {date}",
+    "nowWith": "now with {name}",
     "payment": "Payment received?",
     "confirmPayment": "Confirm payment",
     "confirm": "Confirm",
@@ -85,6 +89,10 @@
     "issueAll": "Issue all {n} paid ones",
     "late_purchases": "Late purchases",
     "lateSub": "{number} · {n, plural, one {{n} day} other {{n} days}} late",
+    "no_reply": "No reply on {number}",
+    "noReplyMore": "No reply on {number} and {n} more",
+    "askedAgo": "Asked the supplier {n, plural, one {# day} other {# days}} ago",
+    "askAgain": "Ask again",
     "reorder": "Flavours to reorder",
     "monthsLeft": "{n, plural, one {{n} month} other {{n} months}} left",
     "runsOut": "runs out {date}, before a purchase could arrive",
@@ -179,7 +187,7 @@
     "desc": { "company": "Name, address and logo on proformas", "bank": "The IBAN customers pay into", "supplier": "Who you buy the cocktails from", "purchase": "Stock comes in; landed cost is worked out", "brokers": "They get an e-mail and set their own password", "customer": "Start with the VAT number" }
   },
   "review": {
-    "title": { "new_customer": "New customer", "special_price": "Special price", "correction": "Correction" },
+    "title": { "new_customer": "New customer", "special_price": "Special price", "correction": "Correction", "claim": "Claim a customer", "take_over": "Take-over request" },
     "requestedToday": "Requested today, {date}",
     "requestedOn": "Requested {date}",
     "onOrder": "On order {number} · {cartons} cartons · {units} units",
@@ -198,6 +206,13 @@
     "noMatch": "No match by VAT or name",
     "keeps": "{name} keeps this customer for {n} months from each order.",
     "reasonOf": "{name}'s reason: \"{reason}\"",
+    "brokerNow": "Broker now",
+    "noneFreeSince": "None · free since {date}",
+    "ownerUntil": "{name} · until {date}",
+    "lastOrder": "Last order",
+    "lastOrderWith": "{date} · with {name}",
+    "claimNote": "Brokers can no longer claim a free customer on their own. Claims are approved the same business day.",
+    "takeOverNote": "Taking over moves the customer, not the open orders: those stay with {owner}.",
     "priceList": "Price list, {min}–{max} cartons",
     "aUnit": "{price} a unit",
     "askedFor": "Asked for",
@@ -221,13 +236,17 @@
     "after": {
       "new_customer": "{name} is notified and can start the sale.",
       "special_price": "{name} is told; the proforma uses this price.",
-      "correction": "The customer gets the corrected proforma."
+      "correction": "The customer gets the corrected proforma.",
+      "claim": "{name} is notified and the customer is theirs for {n} months from each payment.",
+      "take_over": "{name} is notified, and so is the broker who has the customer now. The customer is theirs for {n} months from each payment."
     },
     "whyDecline": "Why are you declining?",
     "why": {
       "new_customer": { "already_customer": "Already a customer", "wrong_details": "VAT or details wrong", "not_a_fit": "Not a fit for ANANDA" },
       "special_price": { "discount_too_big": "Discount too big", "smaller_discount": "Offer a smaller discount", "not_for_customer": "Not for this customer" },
-      "correction": { "stock_picked": "Stock already picked", "customer_confirm": "Customer must confirm first", "wrong_quantities": "Wrong quantities" }
+      "correction": { "stock_picked": "Stock already picked", "customer_confirm": "Customer must confirm first", "wrong_quantities": "Wrong quantities" },
+      "claim": {"other_broker": "Another broker is working with them", "house": "ANANDA keeps this customer", "not_now": "Not now"},
+      "take_over": {"owner_active": "Their broker is still active with them", "ask_owner": "Talk to their broker first", "not_now": "Not now"}
     },
     "messageTo": "Message to {name} (optional)",
     "messagePh": "Anything they should do instead",

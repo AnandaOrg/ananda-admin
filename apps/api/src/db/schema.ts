@@ -35,7 +35,7 @@ export const orderStatusEnum = pgEnum('order_status', [
 ]);
 export const customerStatusEnum = pgEnum('customer_status', ['draft', 'needs_approval', 'active', 'declined', 'archived']);
 export const purchaseStatusEnum = pgEnum('purchase_status', ['ordered', 'on_the_way', 'received', 'cancelled']);
-export const approvalTypeEnum = pgEnum('approval_type', ['new_customer', 'special_price', 'correction']);
+export const approvalTypeEnum = pgEnum('approval_type', ['new_customer', 'special_price', 'correction', 'claim', 'take_over']);
 export const approvalStatusEnum = pgEnum('approval_status', ['pending', 'approved', 'declined', 'withdrawn']);
 export const commissionStatusEnum = pgEnum('commission_status', ['coming', 'ready', 'sent', 'paid', 'void']);
 export const documentTypeEnum = pgEnum('document_type', ['proforma', 'invoice', 'credit_note', 'purchase_order', 'delivery_note', 'upload', 'broker_agreement']);
@@ -175,6 +175,8 @@ export const events = pgTable('events', {
   endsOn: date('ends_on').notNull(),
   place: text('place').notNull(),
   kind: text('kind').$type<'event' | 'festival'>().notNull(),
+  /** Who sells at the event (Royi A13): brokers with commission, or ANANDA staff with none. */
+  sellers: text('sellers').$type<'brokers' | 'staff'>().notNull().default('brokers'),
   brokerIds: jsonb('broker_ids').$type<string[]>().notNull().default([]),
   createdById: uuid('created_by_id'),
   createdAt: createdAt(),

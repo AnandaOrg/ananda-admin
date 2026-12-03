@@ -2,6 +2,8 @@ import type { Flavour } from '@ananda/shared';
 
 export type EventStatus = 'upcoming' | 'on' | 'past';
 export type EventKind = 'event' | 'festival';
+/** Who sells at the event (Royi A13): brokers with commission, or ANANDA staff with none. */
+export type EventSellers = 'brokers' | 'staff';
 
 export interface EventItem {
   id: string;
@@ -10,6 +12,7 @@ export interface EventItem {
   endsOn: string;
   place: string;
   kind: EventKind;
+  sellers: EventSellers;
   status: EventStatus;
   brokers: { id: string; name: string }[];
   stockUnits: number;
@@ -26,7 +29,7 @@ export interface EventsList {
 }
 
 export interface EventDetail {
-  event: { id: string; name: string; startsOn: string; endsOn: string; place: string; kind: EventKind; status: EventStatus; createdAt: string };
+  event: { id: string; name: string; startsOn: string; endsOn: string; place: string; kind: EventKind; sellers: EventSellers; status: EventStatus; createdAt: string };
   brokers: { id: string; name: string }[];
   stock: { flavour: Flavour; units: number; cartons: number; movedUnits: number; soldUnits: number }[];
   totals: { stockUnits: number; soldUnits: number; movedUnits: number; salesCents: number };

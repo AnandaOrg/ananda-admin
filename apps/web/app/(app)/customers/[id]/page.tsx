@@ -10,7 +10,6 @@ import { api } from '@/lib/api';
 import { useFmt } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { useAction, useMedia } from '@/lib/hooks';
-import { useUndoOwner } from '@/app/(app)/customers/useUndoOwner';
 import {
   ActionError,
   Banner,
@@ -42,6 +41,7 @@ import s from '../customers.module.css';
 
 interface CustomerCard {
   freeToClaim: boolean;
+  askedForIt?: boolean;
   ownershipMonths?: number;
   customer: {
     id: string;
@@ -66,7 +66,7 @@ interface CustomerCard {
   };
   broker?: { id: string; name: string; email: string } | null;
   previousBroker?: { id: string; name: string } | null;
-  tiles?: { owesCents: number; lateCents: number; lastOrder: { id: string; number: string; createdAt: string } | null; deliveredSalesCents: number; vatRegime: 'domestic' | 'eu_reverse_charge' | 'eu_vat' | 'export' };
+  tiles?: { owesCents: number; lateCents: number; lastOrder: { id: string; number: string; createdAt: string } | null; rhythm: { everyDays: number; dueOn: string; overdue: boolean } | null; deliveredSalesCents: number; vatRegime: 'domestic' | 'eu_reverse_charge' | 'eu_vat' | 'export' };
   orders?: { id: string; number: string; status: OrderStatus; createdAt: string; requestSentAt: string | null; totalCents: number; totalCartons: number; outstandingCents: number; paymentDueOn: string | null; commissionCents: number }[];
   payments?: { id: string; receivedOn: string; amountCents: number; method: string; bankReference: string | null; orderNumber: string; orderId: string }[];
   credits?: { id: string; number: string; createdAt: string; totalCents: number }[];
@@ -94,8 +94,8 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
   const [contact, setContact] = useState(false);
   const [c, setC] = useState({ name: '', role: '', phone: '', email: '' });
   const q = useQuery({ queryKey: ['customers', id], queryFn: () => api.get<CustomerCard>(`/customers/${id}`) });
-  const undoClaim = useUndoOwner('claim');
-  const claim = useAction(() => api.post(`/customers/${id}/claim`), { success: t('claimed'), successAction: { label: tc('undo'), onClick: () => undoClaim.mutate(id) } });
+  // A broker's claim goes to an Admin (Royi Q07): no Undo, the card says it's asked for.
+  const claim = useAction(() => api.post(`/customers/${id}/claim`), { success: t('claimed') });
   const submit = useAction(() => api.patch(`/customers/${id}`, { submit: true }), { success: t('new.sent') });
   const archive = useAction((archived: boolean) => api.post(`/customers/${id}/archive`, { archived }), { success: (_r) => t('archivedDone'), errorToast: true });
   const addContact = useAction(() => api.post(`/customers/${id}/contacts`, { name: c.name, role: c.role || undefined, phone: c.phone || undefined, email: c.email || undefined }), {
@@ -130,9 +130,15 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
             </div>
           </div>
           <p className="muted">{t('freeText', { n: d.ownershipMonths ?? 6 })}</p>
-          <Button variant="primary" busy={claim.busy} onClick={() => claim.mutate(undefined)}>
-            {t('claim')}
-          </Button>
+          {d.askedForIt ? (
+            <p className="body-sm">
+              <Pill tone="info">{t('asked')}</Pill> {t('askedText')}
+            </p>
+          ) : (
+            <Button variant="primary" writes busy={claim.busy} onClick={() => claim.mutate(undefined)}>
+              {t('claim')}
+            </Button>
+          )}
           <ActionError action={claim} />
         </Card>
       </div>
@@ -147,6 +153,8 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
   const docHref = (doc: { id: string; type: string }) => (doc.type === 'delivery_note' || doc.type === 'upload' ? `/api/documents/${doc.id}/file` : `/api/documents/${doc.id}/print`);
   const vatLabel = t(`vatRegime.${tiles.vatRegime}`);
   const vatSub = !cu.vatNumber ? t('tiles.noVat') : cu.vatValid === true ? t('tiles.vatValid', { vat: cu.vatNumber }) : cu.vatValid === false ? t('tiles.vatInvalid', { vat: cu.vatNumber }) : t('tiles.vatUnchecked', { vat: cu.vatNumber });
+  // Royi A3: how often they order, amber once the next order is overdue.
+  const rhythm = tiles.rhythm ? t('tiles.rhythm', { n: tiles.rhythm.everyDays, date: date(tiles.rhythm.dueOn) }) : undefined;
   const address = [cu.registeredAddress, [cu.postcode, cu.city].filter(Boolean).join(' '), country(cu.country)].filter(Boolean).join(', ');
   const deliversTo = cu.deliveryAddress ?? address;
   const priceList = t('priceListRange', { from: unit(PRICE_TIERS[0].unitPriceCents), to: unit(PRICE_TIERS[PRICE_TIERS.length - 1].unitPriceCents) });
@@ -518,7 +526,12 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
           chevron
           onClick={() => setTab('money')}
         />
-        <KpiTile label={t('tiles.lastOrder')} value={tiles.lastOrder ? date(tiles.lastOrder.createdAt) : t('neverOrdered')} />
+        <KpiTile
+          label={t('tiles.lastOrder')}
+          value={tiles.lastOrder ? date(tiles.lastOrder.createdAt) : t('neverOrdered')}
+          sub={rhythm}
+          subTone={tiles.rhythm?.overdue ? 'warn' : undefined}
+        />
         <KpiTile label={t('tiles.delivered')} value={money(tiles.deliveredSalesCents)} sub={t('tiles.allTime')} />
         <KpiTile label={t('tiles.vat')} value={vatLabel} sub={vatSub} subTone={cu.vatValid === false ? 'bad' : undefined} />
       </div>

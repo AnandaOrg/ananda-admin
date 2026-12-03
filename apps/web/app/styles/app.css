@@ -328,6 +328,7 @@ html[data-theme="light"] select option { background: var(--surface-1); color: va
 .an-kpi .v.has-tip .an-tip { flex: none; margin-inline-end: calc(-1 * var(--space-1)); }
 .an-kpi .v.good, .an-kpi .s.good { color: var(--good); }
 .an-kpi .v.bad, .an-kpi .s.bad { color: var(--bad); }
+.an-kpi .s.warn { color: var(--warn); }
 .an-kpi.clk { cursor: pointer; transition: background-color 120ms; }
 .an-kpi.clk:hover { background: var(--surface-2); }
 /* Tiles that open something show a small chevron in the top corner */

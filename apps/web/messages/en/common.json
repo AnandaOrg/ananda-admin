@@ -310,6 +310,14 @@
   },
   "searchNone": "Nothing matches “{q}”",
   "notify": {
+    "claim_request": {
+      "title": "{broker} asks to claim {customer}",
+      "body": "Free customer · needs your OK"
+    },
+    "take_over_request": {
+      "title": "{broker} asks to take over {customer}",
+      "body": "Now with {owner} · needs your OK"
+    },
     "customer_approval": {
       "title": "{broker} wants to add {customer}",
       "body": "{vatValid, select, yes {New customer · VAT valid} other {New customer}}"
@@ -463,7 +471,7 @@
     },
     "approved": {
       "title": "Approved: {label}",
-      "body": "{kind, select, new_customer {You can start a sale.} special_price {The proforma will use the approved price.} other {The customer received the corrected proforma.}}"
+      "body": "{kind, select, new_customer {You can start a sale.} claim {You can start a sale.} take_over {You can start a sale.} special_price {The proforma will use the approved price.} other {The customer received the corrected proforma.}}"
     },
     "declined": {
       "title": "Declined: {label}",

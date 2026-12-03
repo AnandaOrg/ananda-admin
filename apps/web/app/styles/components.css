@@ -20,6 +20,10 @@
 :is(.an-card, .an-kpi, .an-panel, .an-bsheet, .an-lcard, .an-psheet) :is(.an-lrow, .an-banner, .an-pastbar, .an-offline, tr.clk:hover) .an-btn.secondary { background: var(--secondary-on-tint); }
 .an-btn:disabled, .an-btn[aria-disabled="true"].is-disabled { background: var(--surface-3); color: var(--text-subtle); border-color: transparent; box-shadow: none; cursor: not-allowed; }
 .an-btn.block { width: 100%; }
+/* Outline: a repeated row action (Approve, Countersign, Confirm payment…). Yellow is kept for the one main action (24 Nov). */
+.an-btn.outline { background: transparent; color: var(--text); border-color: var(--text-subtle); }
+/* Raised: a lighter grey button on a grey tile, so it doesn't disappear into it (Nudge, Royi C4) */
+.an-btn.secondary.raised, :is(.an-card, .an-kpi, .an-panel, .an-psheet) .an-btn.secondary.raised { background: var(--btn-raised); border-color: var(--btn-raised-line); }
 /* Danger: only for the one destructive choice (Discard). bad-strong with a white label, in both themes */
 .an-btn.danger, .an-btn.primary.danger { color: var(--on-bad); border-color: transparent; box-shadow: none; }
 
@@ -89,7 +93,7 @@
 .an-kpi { background: var(--surface-1); border: 1px solid var(--line-soft); border-radius: var(--radius-lg); padding: var(--card-padding); display: grid; gap: var(--space-1); }
 .an-kpi .top { display: flex; justify-content: space-between; gap: var(--space-3); font: 400 13px/18px var(--font-sans); color: var(--text-muted); }
 .an-kpi .top a { color: var(--text-muted); text-decoration: none; display: inline-flex; align-items: center; gap: var(--space-1); }
-.an-kpi .top a.y { color: var(--accent); }
+.an-kpi .top a.y { color: var(--text); font-weight: 500; } /* the tile's next step reads stronger, not yellow (24 Nov) */
 .an-kpi .v { font: 300 28px/34px var(--font-sans); font-variant-numeric: tabular-nums; }
 .an-kpi .s { font: 400 12px/16px var(--font-sans); color: var(--text-muted); }
 
@@ -229,6 +233,13 @@
 .an-banner.bad { border-color: var(--bad-line); background: var(--bad-soft); color: var(--text); }
 .an-banner.bad > .an-ic { color: var(--bad); }
 .an-banner .sub { display: block; font: 400 12px/16px var(--font-sans); color: var(--text-muted); }
+.an-banner.warn { color: var(--text); border-color: color-mix(in srgb, var(--warn) 35%, transparent); background: var(--warn-soft); }
+.an-banner.warn > .an-ic { color: var(--warn); }
+.an-banner.blue { color: var(--text); border-color: color-mix(in srgb, var(--blue) 35%, transparent); background: var(--blue-soft); }
+.an-banner.blue > .an-ic { color: var(--blue); }
+.an-banner > .grow > b, .an-banner > .grow > .t { display: block; font-weight: 500; }
+.an-banner .an-banner-btns { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.an-banner .an-banner-btns .an-btn { margin-inline-start: 0; }
 .an-banner .an-btn { margin-inline-start: auto; align-self: center; }
 
 /* Step-up: stage 2 of an action that needs a fresh two-step code (confirm, then the code). */
@@ -390,6 +401,9 @@
 .an-btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
 .an-btn.primary:active:not(:disabled) { background: var(--accent-pressed); transform: scale(.98); }
 .an-btn.secondary:hover:not(:disabled) { background: var(--surface-3); }
+.an-btn.outline:hover:not(:disabled) { background: var(--surface-3); border-color: var(--text-muted); }
+.an-btn.outline:active:not(:disabled) { background: var(--surface-3); transform: scale(.98); }
+.an-btn.secondary.raised:hover:not(:disabled) { background: var(--btn-raised-hover); }
 .an-btn.secondary:active:not(:disabled) { background: var(--surface-3); border-color: var(--text-subtle); transform: scale(.98); }
 .an-btn.danger:hover:not(:disabled) { filter: brightness(1.08); }
 .an-iconbtn:hover { background: var(--surface-2); }
@@ -434,7 +448,7 @@ span.an-ddwrap { display: inline-block; }
 
 /* ---------- Light mode (README: Light mode). Everything token-driven is above; these are the rules where
    dark uses yellow as text, an icon or a line, which in light is ink (text). Yellow is only a fill. ---------- */
-[data-theme="light"] :is(.an-days button.in, .an-empty .eic, .an-pill.tag, .an-ps.now .c, .an-hs.now .c, .an-banner:not(.bad) > .an-ic, .an-drop b, .an-lrow .ico.accent) { color: var(--text); }
+[data-theme="light"] :is(.an-days button.in, .an-empty .eic, .an-pill.tag, .an-ps.now .c, .an-hs.now .c, .an-banner:not(.bad):not(.warn):not(.blue) > .an-ic, .an-drop b, .an-lrow .ico.accent) { color: var(--text); }
 [data-theme="light"] .an-empty .eic { background: var(--surface-2); }
 [data-theme="light"] .an-pill.tag { background: var(--accent-soft); }
 [data-theme="light"] .an-ps.now .c, [data-theme="light"] .an-hs.now .c { border-color: var(--text); }

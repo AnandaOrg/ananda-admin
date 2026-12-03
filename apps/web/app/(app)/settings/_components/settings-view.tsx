@@ -11,6 +11,7 @@ import { useFmt } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { ActionError, Banner, Button, Chips, FileUpload, Card, Clock, Icon, IconButton, MoneyField, PageHeader, PageState, Plus, Select, Sheet, TextField, Totals, CodeStep, StepUpButtons, useStepUp, UploadSimple, X } from '@/components/ui';
 import { ProfileDevices } from '../../profile/_components/profile-devices';
+import { SettingsSkeleton } from './settings-skeleton';
 import { SettingsTabs, type SettingsTab } from './settings-tabs';
 import css from '../settings.module.css';
 
@@ -131,7 +132,7 @@ export function SettingsView({ initial }: { initial?: string }) {
     );
   }
 
-  if (!q.data) return <PageState query={q} />;
+  if (!q.data) return <PageState query={q} skeleton={<SettingsSkeleton />} />;
   const d = q.data;
 
   return (

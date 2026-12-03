@@ -1,12 +1,13 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { addDays, isoDate } from '@ananda/shared';
 import { api, type ApiError } from '@/lib/api';
 import { useFmt } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
-import { ActionError, Banner, Button, MoneyField, Segmented, Sheet, Switch, TextField } from '@/components/ui';
+import { ActionError, Banner, Button, LoadError, MoneyField, Segmented, Sheet, Skeleton, Switch, TextField } from '@/components/ui';
 import { EmailDraft, type Draft } from '@/components/EmailDraft';
 import { FilePick } from '../_components/FilePick';
 import { formWith, type PurchaseDetail } from '../_lib/types';
@@ -256,15 +257,40 @@ function FreightSheet({ detail, onClose }: { detail: PurchaseDetail; onClose: ()
   );
 }
 
+/**
+ * Ask supplier from another screen (the order waiting for stock, Overview's "No reply on P-0004"):
+ * loads the purchase, then the same pre-written e-mail. `askedOn` writes it as a reminder ("Ask again").
+ */
+export function AskSupplierFor({ purchaseId, askedOn, onClose }: { purchaseId: string | null; askedOn?: string | null; onClose: () => void }) {
+  const t = useTranslations('purchasing');
+  const q = useQuery({ queryKey: ['purchases', purchaseId], queryFn: () => api.get<PurchaseDetail>(`/purchases/${purchaseId}`), enabled: !!purchaseId });
+  if (!purchaseId) return null;
+  if (!q.data)
+    return (
+      <Sheet open onClose={onClose} title={t('ask.mailTitle')}>
+        {q.error ? <LoadError error={q.error} onRetry={() => q.refetch()} /> : <Skeleton h={160} />}
+      </Sheet>
+    );
+  return <AskSupplierSheet detail={q.data} askedOn={askedOn} onClose={onClose} />;
+}
+
 /** FR-PUR-9 Ask supplier: a pre-written e-mail with the purchase details; a follow-up shows if there is no answer. */
-function AskSupplierSheet({ detail, onClose }: { detail: PurchaseDetail; onClose: () => void }) {
+function AskSupplierSheet({ detail, askedOn, onClose }: { detail: PurchaseDetail; askedOn?: string | null; onClose: () => void }) {
   const t = useTranslations('purchasing');
   const tc = useTranslations('common');
   const { date } = useFmt();
   const p = detail.purchase;
   const s = detail.supplier;
   const topic = p.status === 'received' ? (p.supplierInvoiceReceived ? 'other' : 'invoice_copy') : 'arrival_date';
-  const initial = useMemo<Draft>(() => ({ subject: t(`ask.subject.${topic}`, { number: p.number }), body: t(`ask.body.${topic}`, { number: p.number, expected: date(p.expectedOn), ordered: date(p.orderedOn) }) }), [t, topic, p.number, p.expectedOn, p.orderedOn, date]);
+  // Asked before and no answer yet: the same question as a short reminder (Royi C3).
+  const again = !!askedOn && topic === 'arrival_date';
+  const initial = useMemo<Draft>(
+    () =>
+      again
+        ? { subject: t('ask.subject.again', { number: p.number }), body: t('ask.body.again', { number: p.number, expected: date(p.expectedOn), asked: date(askedOn) }) }
+        : { subject: t(`ask.subject.${topic}`, { number: p.number }), body: t(`ask.body.${topic}`, { number: p.number, expected: date(p.expectedOn), ordered: date(p.orderedOn) }) },
+    [t, again, askedOn, topic, p.number, p.expectedOn, p.orderedOn, date],
+  );
   const [draft, setDraft] = useState<Draft>(initial);
   const to = s.ordersEmail;
   const send = useAction(() => api.post<{ followUpOn: string }>(`/purchases/${p.id}/messages`, { topic, to, subject: draft.subject, body: draft.body }), {

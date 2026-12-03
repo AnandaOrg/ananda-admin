@@ -26,6 +26,8 @@ const msgs = (l: string) => JSON.parse(readFileSync(join(here, `../../web/messag
 /** Sample data per kind: what the call sites send. */
 const S: Record<string, Record<string, string | number>> = {
   customer_approval: { broker: 'Ivan Kolev', customer: 'Vino Bar', vatValid: 'yes' },
+  claim_request: { broker: 'Ivan Kolev', customer: 'Pirin Mountain Hotel' },
+  take_over_request: { broker: 'Ivan Kolev', customer: 'Hotel Marinela', owner: 'Maria Georgieva' },
   special_price_request: { order: 'S-0008', reason: 'Big repeat order' },
   correction_request: { order: 'S-0008', reason: 'Wrong flavours' },
   broker_upload: { broker: 'Ivan Kolev', doc: 'Proof of payment', docKind: 'payment_proof', order: 'S-0008', customer: 'Vino Bar' },

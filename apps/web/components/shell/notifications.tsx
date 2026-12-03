@@ -45,6 +45,8 @@ type Tone = '' | 'good' | 'warn' | 'bad' | 'blue' | 'hl';
 const KIND: Record<string, [PhosphorIcon, Tone]> = {
   customer_approval: [UserPlus, 'blue'],
   sent_for_approval: [UserPlus, 'blue'],
+  claim_request: [UserPlus, 'blue'],
+  take_over_request: [UserPlus, 'blue'],
   special_price: [Tag, 'warn'],
   correction: [NotePencil, 'warn'],
   broker_upload: [FileText, 'hl'],

@@ -33,6 +33,7 @@ import {
   payments,
   purchaseLines,
   purchases,
+  suppliers,
   users,
 } from '../db/schema';
 import { AuditService, diff } from '../core/audit.service';
@@ -315,14 +316,18 @@ export class OrdersService {
     const short = lines.filter((l) => available[l.flavour] < l.units);
     if (!short.length) return [];
     const incoming = await this.db
-      .select({ flavour: purchaseLines.flavour, purchaseId: purchases.id, number: purchases.number, expectedOn: purchases.expectedOn, units: purchaseLines.units })
+      .select({ flavour: purchaseLines.flavour, purchaseId: purchases.id, number: purchases.number, expectedOn: purchases.expectedOn, units: purchaseLines.units, supplierName: suppliers.company })
       .from(purchaseLines)
       .innerJoin(purchases, eq(purchases.id, purchaseLines.purchaseId))
+      .innerJoin(suppliers, eq(suppliers.id, purchases.supplierId))
       .where(and(inArray(purchases.status, ['ordered', 'on_the_way']), inArray(purchaseLines.flavour, short.map((l) => l.flavour))))
       .orderBy(asc(purchases.expectedOn));
+    const today = isoDate();
     return short.map((l) => {
       const p = incoming.find((x) => x.flavour === l.flavour);
-      return { flavour: l.flavour, neededUnits: l.units, availableUnits: Math.max(0, available[l.flavour]), purchase: p ? { id: p.purchaseId, number: p.number, expectedOn: p.expectedOn } : null };
+      // How late the purchase it waits for is (Royi D1: "P-0004 is now 34 days late").
+      const daysLate = p?.expectedOn && p.expectedOn < today ? Math.floor((new Date(today).getTime() - new Date(p.expectedOn).getTime()) / 86_400_000) : 0;
+      return { flavour: l.flavour, neededUnits: l.units, availableUnits: Math.max(0, available[l.flavour]), purchase: p ? { id: p.purchaseId, number: p.number, expectedOn: p.expectedOn, supplierName: p.supplierName, daysLate } : null };
     });
   }
 

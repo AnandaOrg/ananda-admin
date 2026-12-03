@@ -11,7 +11,8 @@ import { useMedia } from '@/lib/media';
 import { CaretDown, Icon, Info, MagnifyingGlass, Minus, Plus } from './icon';
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary';
+  /** `outline`: repeated row actions (Approve, Countersign…), so yellow stays on the one main action (24 Nov). */
+  variant?: 'primary' | 'secondary' | 'outline';
   size?: 'sm' | 'md' | 'lg';
   icon?: PhosphorIcon;
   block?: boolean;

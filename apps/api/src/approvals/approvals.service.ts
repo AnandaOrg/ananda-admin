@@ -22,11 +22,16 @@ export const DECLINE_REASONS: Record<Req['type'], Record<string, string>> = {
   new_customer: { already_customer: 'Already a customer', wrong_details: 'VAT or details wrong', not_a_fit: 'Not a fit for ANANDA' },
   special_price: { discount_too_big: 'Discount too big', smaller_discount: 'Offer a smaller discount', not_for_customer: 'Not for this customer' },
   correction: { stock_picked: 'Stock already picked', customer_confirm: 'Customer must confirm first', wrong_quantities: 'Wrong quantities' },
+  claim: { other_broker: 'Another broker is working with them', house: 'ANANDA keeps this customer', not_now: 'Not now' },
+  take_over: { owner_active: 'Their broker is still active with them', ask_owner: 'Talk to their broker first', not_now: 'Not now' },
 };
+
+/** Requests about who owns a customer (Royi Q07, Q10). */
+const isOwner = (t: Req['type']): t is 'claim' | 'take_over' => t === 'claim' || t === 'take_over';
 
 const reasonText = (type: Req['type'], key: string) => DECLINE_REASONS[type]?.[key] ?? key;
 
-/** "Needs your OK": new customers, special prices and corrections (PRD §6.3). */
+/** "Needs your OK": new customers, special prices, corrections, claims and take-overs (PRD §6.3, Royi Q07/Q10). */
 @Injectable()
 export class ApprovalsService {
   constructor(
@@ -127,6 +132,26 @@ export class ApprovalsService {
       const duplicates = await this.customers.duplicates(c.vatNumber, c.companyName, c.id);
       return { ...base, customer: c, duplicates, vatRegime: vatRegime(c.country, c.vatValid) };
     }
+    if (isOwner(r.type)) {
+      const [c] = await this.db.select().from(customers).where(eq(customers.id, r.customerId!));
+      const p = r.payload as { fromBrokerId?: string | null; fromBrokerName?: string | null; freeSince?: string | null; ownedUntil?: string | null };
+      const [owner] = c.brokerId ? await this.db.select({ id: users.id, name: users.name }).from(users).where(eq(users.id, c.brokerId)) : [null];
+      const [last] = await this.db
+        .select({ at: orders.requestSentAt, brokerName: users.name })
+        .from(orders)
+        .leftJoin(users, eq(users.id, orders.brokerId))
+        .where(and(eq(orders.customerId, c.id), sql`${orders.requestSentAt} is not null`))
+        .orderBy(desc(orders.requestSentAt))
+        .limit(1);
+      const free = !!c.ownedUntil && c.ownedUntil < isoDate();
+      return {
+        ...base,
+        customer: { id: c.id, companyName: c.companyName, vatNumber: c.vatNumber, vatValid: c.vatValid, country: c.country },
+        // Who has the customer now: nobody (free since …) or a broker, with how long it is theirs.
+        owner: free || !owner ? { name: null, freeSince: c.ownedUntil ?? p.freeSince ?? null } : { name: owner.name, until: c.ownedUntil },
+        lastOrder: last?.at ? { at: last.at, brokerName: last.brokerName } : null,
+      };
+    }
     const [order] = await this.db.select().from(orders).where(eq(orders.id, r.orderId!));
     const lines = await this.db.select().from(orderLines).where(eq(orderLines.orderId, order.id));
     const [customer] = order.customerId ? await this.db.select({ id: customers.id, companyName: customers.companyName }).from(customers).where(eq(customers.id, order.customerId)) : [null];
@@ -201,6 +226,15 @@ export class ApprovalsService {
         await tx.update(customers).set({ status: 'active', approvedAt: new Date(), approvedById: auth.user.id, ownedUntil }).where(eq(customers.id, c.id));
         label = c.companyName;
         await this.audit.log(auth, { category: 'customers', action: 'customer_approved', recordType: 'customer', recordId: c.id, recordLabel: c.companyName, changes: { status: { from: c.status, to: 'active' } } }, tx);
+      } else if (isOwner(r.type)) {
+        // The customer moved meanwhile (another claim, an Admin's change): this request no longer fits.
+        const [now] = await tx.select({ brokerId: customers.brokerId, name: customers.companyName }).from(customers).where(eq(customers.id, r.customerId!));
+        const from = (r.payload as { fromBrokerId?: string | null }).fromBrokerId ?? null;
+        if (!now || now.brokerId !== from) throw new ConflictException({ message: `${now?.name ?? 'This customer'} has changed broker since this request. Decline it and ask the broker to look again.` });
+        const done = await this.customers.assignFromRequest(tx, auth, r.customerId!, r.requestedById, r.type);
+        label = done.customer.companyName;
+        // Undo puts the customer back where it was.
+        await tx.update(approvalRequests).set({ payload: { ...(r.payload ?? {}), before: done.before, ownedUntilAfter: done.ownedUntil } }).where(eq(approvalRequests.id, id));
       } else if (r.type === 'special_price') {
         const p = r.payload as { unitPriceCents: number; tierUnitPriceCents: number };
         const order = await this.orders.applySpecialPrice(tx, r.orderId!, p.unitPriceCents);
@@ -237,6 +271,11 @@ export class ApprovalsService {
         // Declined requests return to the broker with the reason (§6.5).
         await tx.update(customers).set({ status: 'declined' }).where(eq(customers.id, c.id));
         await this.audit.log(auth, { category: 'customers', action: 'customer_declined', recordType: 'customer', recordId: c.id, recordLabel: c.companyName, meta: { reason, message } }, tx);
+      } else if (isOwner(r.type)) {
+        // Nothing changes on the customer; the broker hears why.
+        const [c] = await tx.select({ id: customers.id, name: customers.companyName }).from(customers).where(eq(customers.id, r.customerId!));
+        label = c.name;
+        await this.audit.log(auth, { category: 'customers', action: `${r.type}_declined`, recordType: 'customer', recordId: c.id, recordLabel: c.name, meta: { reason, message } }, tx);
       } else {
         const [o] = await tx.select().from(orders).where(eq(orders.id, r.orderId!));
         label = o.number;
@@ -271,6 +310,20 @@ export class ApprovalsService {
         }
         await tx.update(customers).set({ status: 'needs_approval', approvedAt: null, approvedById: null }).where(eq(customers.id, c.id));
         await this.audit.log(auth, { category: 'customers', action: r.status === 'approved' ? 'customer_approval_undone' : 'customer_decline_undone', recordType: 'customer', recordId: c.id, recordLabel: c.companyName, changes: { status: { from: c.status, to: 'needs_approval' } } }, tx);
+      } else if (isOwner(r.type)) {
+        const [c] = await tx.select().from(customers).where(eq(customers.id, r.customerId!)).for('update');
+        label = c.companyName;
+        if (r.status === 'approved') {
+          const p = r.payload as { before?: { brokerId: string | null; ownedUntil: string | null } };
+          if (!p.before || c.brokerId !== r.requestedById) throw new ConflictException({ message: `${c.companyName} changed since, so the approval stays.` });
+          const [sold] = await tx.select({ n: sql<number>`count(*)::int` }).from(orders).where(and(eq(orders.customerId, c.id), eq(orders.brokerId, r.requestedById), gte(orders.createdAt, r.decidedAt!)));
+          if (sold.n > 0) throw new ConflictException({ message: `An order was started for ${c.companyName} since, so the approval stays.` });
+          await tx.update(customers).set({ brokerId: p.before.brokerId, ownedUntil: p.before.ownedUntil }).where(eq(customers.id, c.id));
+          await this.audit.log(auth, { category: 'customers', action: `${r.type}_approval_undone`, recordType: 'customer', recordId: c.id, recordLabel: c.companyName, changes: { brokerId: { from: c.brokerId, to: p.before.brokerId }, ownedUntil: { from: c.ownedUntil, to: p.before.ownedUntil } } }, tx);
+          if (r.type === 'take_over' && p.before.brokerId) await this.notify.send('customer_assigned_undone', { users: [p.before.brokerId] }, { customer: c.companyName }, `/customers/${c.id}`, tx);
+        } else {
+          await this.audit.log(auth, { category: 'customers', action: `${r.type}_decline_undone`, recordType: 'customer', recordId: c.id, recordLabel: c.companyName }, tx);
+        }
       } else {
         const [o] = await tx.select().from(orders).where(eq(orders.id, r.orderId!)).for('update');
         label = o.number;
@@ -312,6 +365,8 @@ export class ApprovalsService {
 
 /** The facts for the row on Overview: VAT state, the price asked, or which flavours change. */
 function summaryOf(r: Req, x: { customerVatValid: boolean | null; customerVatNumber: string | null; orderCartons: number | null; orderUnits: number | null }) {
+  if (r.type === 'claim') return { freeSince: (r.payload as { freeSince?: string | null }).freeSince ?? null };
+  if (r.type === 'take_over') return { owner: (r.payload as { fromBrokerName?: string | null }).fromBrokerName ?? null };
   if (r.type === 'new_customer') return { vat: !x.customerVatNumber ? 'none' : x.customerVatValid === true ? 'valid' : x.customerVatValid === false ? 'invalid' : 'unchecked' };
   if (r.type === 'special_price') {
     const p = r.payload as { unitPriceCents: number; tierUnitPriceCents: number };
@@ -326,6 +381,8 @@ function summaryOf(r: Req, x: { customerVatValid: boolean | null; customerVatNum
 function approvedLine(r: Req) {
   switch (r.type) {
     case 'new_customer':
+    case 'claim':
+    case 'take_over':
       return 'You can start a sale.';
     case 'special_price':
       return 'The proforma will use the approved price.';

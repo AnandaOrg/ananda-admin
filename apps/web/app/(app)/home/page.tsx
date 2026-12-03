@@ -19,9 +19,11 @@ import {
   Check,
   ClockCounterClockwise,
   EmptyState,
+  EnvelopeSimple,
   FileText,
   HourglassMedium,
   Icon,
+  KpiLabel,
   KpiTile,
   List,
   ListRow,
@@ -38,6 +40,7 @@ import {
   TrendDown,
   Truck,
   UserPlus,
+  Users,
   WarningCircle,
 } from '@/components/ui';
 import { AllocateSheet } from '../inventory/_components/AllocateSheet';
@@ -47,13 +50,15 @@ import { ReviewPanel } from './ReviewPanel';
 import { SetupBanner } from '../brokers/_components/SetupBanner';
 import { BrokerEmailSheet, BankSheet, LatePurchaseSheet, NoInvoiceSheet, OverdueSheet } from './HomeSheets';
 import { useDecision } from './useDecision';
+import { AskSupplierFor } from '../purchasing/[id]/PurchaseSheets';
 import { HomeSkeleton } from './HomeSkeleton';
 import type { Attention, HomeData, OkRow, Step } from './types';
 import s from './home.module.css';
 
-const ICON = { new_customer: UserPlus, special_price: Tag, correction: NotePencil, payment: Money } as const;
+const ICON = { new_customer: UserPlus, special_price: Tag, correction: NotePencil, claim: UserPlus, take_over: Users, payment: Money } as const;
 /** Rows the phone shows under Needs attention (the rest are one tap away in their screens). */
-const PHONE_ATTENTION = ['overdue', 'delivered_not_invoiced', 'late_purchases', 'waiting_for_stock'];
+const PHONE_ATTENTION = ['overdue', 'delivered_not_invoiced', 'late_purchases', 'no_reply', 'waiting_for_stock'];
+type NoReply = { id: string; number: string; supplierName: string; askedAt: string; askedDays: number; daysLate: number };
 type Panel = 'todo' | 'allok' | 'allatt' | 'overdue' | 'delivered_not_invoiced' | 'late_purchases' | 'alloc' | 'bank' | null;
 
 export default function HomePage() {
@@ -69,6 +74,7 @@ export default function HomePage() {
   const [panel, setPanel] = useState<Panel>(null);
   const [adding, setAdding] = useState(false);
   const [selling, setSelling] = useState(false);
+  const [askAgain, setAskAgain] = useState<NoReply | null>(null);
   const [mail, setMail] = useState<{ brokerId: string; brokerName: string; brokerEmail?: string | null; subject: string; body: string } | null>(null);
   const review = params.get('review');
   const home = useQuery({ queryKey: ['home', day], queryFn: () => api.get<HomeData>('/home') });
@@ -99,6 +105,10 @@ export default function HomePage() {
         return `${who} · ${t(`ok.vat.${r.summary?.vat ?? 'unchecked'}`)}`;
       case 'special_price':
         return `${who} · ${t('ok.instead', { price: money(r.summary?.unitPriceCents ?? 0), list: money(r.summary?.tierUnitPriceCents ?? 0) })}`;
+      case 'claim':
+        return r.summary?.freeSince ? `${who} · ${t('ok.freeSince', { date: date(r.summary.freeSince) })}` : who;
+      case 'take_over':
+        return r.summary?.owner ? `${who} · ${t('ok.nowWith', { name: r.summary.owner })}` : who;
       case 'correction': {
         const parts = [r.summary?.fewer?.length ? t('ok.fewer', { f: flavours(r.summary.fewer) }) : null, r.summary?.more?.length ? t('ok.more', { f: flavours(r.summary.more) }) : null].filter(Boolean).join(', ');
         return `${who} · ${r.orderNumber} · ${parts || t('ok.changed')}`;
@@ -131,7 +141,7 @@ export default function HomePage() {
               {tc('undo')}
             </Button>
           ) : r.kind === 'payment' ? (
-            <Link href={`/sales/${r.orderId}`} className="an-btn primary sm">
+            <Link href={`/sales/${r.orderId}`} className="an-btn outline sm">
               {t('ok.confirmPayment')}
             </Link>
           ) : (
@@ -139,7 +149,7 @@ export default function HomePage() {
               <Button size="sm" onClick={() => setReview(r.id)}>
                 {tc('review')}
               </Button>
-              <Button size="sm" variant="primary" busy={approve.busy && approve.variables === r.id} onClick={() => approve.mutate(r.id)}>
+              <Button size="sm" variant="outline" writes busy={approve.busy && approve.variables === r.id} onClick={() => approve.mutate(r.id)}>
                 {tc('approve')}
               </Button>
             </>
@@ -153,6 +163,7 @@ export default function HomePage() {
     overdue: { icon: WarningCircle, tone: 'bad' },
     delivered_not_invoiced: { icon: FileText },
     late_purchases: { icon: HourglassMedium, tone: 'warn' },
+    no_reply: { icon: EnvelopeSimple, tone: 'warn' },
     reorder: { icon: TrendDown, tone: 'warn' },
     waiting_for_stock: { icon: Package },
     to_deliver: { icon: Truck },
@@ -160,7 +171,15 @@ export default function HomePage() {
     bank_balance: { icon: Bank, tone: 'warn' },
   };
 
-  const attTitle = (a: Attention) => (a.kind === 'bank_balance' && a.detail ? t('attention.bankOld', { n: a.daysOld ?? 0 }) : t(`attention.${a.kind}`));
+  const attTitle = (a: Attention) =>
+    a.kind === 'bank_balance' && a.detail
+      ? t('attention.bankOld', { n: a.daysOld ?? 0 })
+      : a.kind === 'no_reply'
+        ? a.count > 1
+          ? t('attention.noReplyMore', { number: a.detail ?? '', n: a.count - 1 })
+          : t('attention.no_reply', { number: a.detail ?? '' })
+        : t(`attention.${a.kind}`);
+  const noReply = (a: Attention) => ((a.items ?? []) as NoReply[])[0];
   const attSub = (a: Attention): ReactNode => {
     switch (a.kind) {
       case 'overdue':
@@ -169,6 +188,8 @@ export default function HomePage() {
         return t('attention.fullyPaid', { n: a.paidCount ?? 0 });
       case 'late_purchases':
         return t('attention.lateSub', { number: a.detail ?? '', n: a.oldestDays ?? 0 });
+      case 'no_reply':
+        return t('attention.askedAgo', { n: a.oldestDays ?? 0 });
       case 'reorder': {
         const items = (a.items ?? []) as { flavour: string; status: string; monthsLeft: number | null; runsOutOn: string | null }[];
         const f = items[0];
@@ -196,12 +217,14 @@ export default function HomePage() {
     if (a.kind === 'overdue' || a.kind === 'delivered_not_invoiced' || a.kind === 'late_purchases') return () => setPanel(a.kind as Panel);
     if (a.kind === 'bank_balance') return a.canRecord ? () => setPanel('bank') : () => router.push(a.link);
     if (a.kind === 'waiting_for_stock') return undefined;
+    if (a.kind === 'no_reply') return a.canAsk ? () => setAskAgain(noReply(a)) : () => router.push(a.link);
     return () => router.push(a.link);
   };
   const attValue = (a: Attention): ReactNode => {
     if (a.kind === 'overdue') return <span className="bad">{`${num(a.count)} · ${money(a.cents ?? 0, true)}`}</span>;
     if (a.kind === 'reorder') return <span className={a.tone === 'bad' ? 'bad' : 'warn'}>{num(a.count)}</span>;
     if (a.kind === 'bank_balance') return <span className="warn">{t('attention.record')}</span>;
+    if (a.kind === 'no_reply') return a.canAsk ? <span className="warn">{t('attention.askAgain')}</span> : num(a.count);
     return num(a.count);
   };
   const waitingActs = (a: Attention) =>
@@ -299,18 +322,18 @@ export default function HomePage() {
       return (
         <div className={s.ppulse}>
           <button type="button" className={s.pbox} onClick={() => setPanel('todo')}>
-            <span className={s.k}>{t('tiles.salesMonth')}</span>
+            <span className={s.k}><KpiLabel text={t('tiles.salesMonth')} /></span>
             <span className={s.num}>
               <bdi>{money(tm.salesMonth.cents, true)}</bdi>
             </span>
-            <span className={s.s}>{tm.salesMonth.couldCloseCents > 0 ? <span className={s.hlText}>{t('tiles.couldClose', { amount: money(tm.salesMonth.couldCloseCents, true) })} ›</span> : t('tiles.paidExclVat')}</span>
+            <span className={s.s}>{tm.salesMonth.couldCloseCents > 0 ? <span className={s.hlText}>{t('tiles.couldClose', { amount: money(tm.salesMonth.couldCloseCents, true) })} <Icon as={CaretRight} size="sm" className={s.arr} /></span> : t('tiles.paidExclVat')}</span>
           </button>
           <button type="button" className={s.pbox} onClick={() => router.push(canView('collections') ? '/collections' : '/sales')}>
-            <span className={s.k}>{t('tiles.owed')}</span>
+            <span className={s.k}><KpiLabel text={t('tiles.owed')} /></span>
             <span className={s.num}>
               <bdi>{money(tm.owed.cents, true)}</bdi>
             </span>
-            <span className={s.s}>{tm.owed.lateCents > 0 ? <><span className="bad">{t('tiles.late', { amount: money(tm.owed.lateCents, true) })}</span> ›</> : t('tiles.nothingLate')}</span>
+            <span className={s.s}>{tm.owed.lateCents > 0 ? <><span className="bad">{t('tiles.late', { amount: money(tm.owed.lateCents, true) })}</span> <Icon as={CaretRight} size="sm" className={s.arr} /></> : t('tiles.nothingLate')}</span>
           </button>
           {isBroker && tm.commission ? (
             <>
@@ -328,7 +351,7 @@ export default function HomePage() {
           ) : (
             <>
               <div className={s.pbox}>
-                <span className={s.k}>{t('tiles.salesYear')}</span>
+                <span className={s.k}><KpiLabel text={t('tiles.salesYear')} /></span>
                 <span className={s.num}>
                   <bdi>{money(tm.salesYear.cents, true)}</bdi>
                 </span>
@@ -336,7 +359,7 @@ export default function HomePage() {
               </div>
               {tm.dealProfitYear && (
                 <div className={s.pbox}>
-                  <span className={s.k}>{t('tiles.dealProfit')}</span>
+                  <span className={s.k}><KpiLabel text={t('tiles.dealProfit')} /></span>
                   <span className={`${s.num} ${tm.dealProfitYear.cents >= 0 ? 'good' : 'bad'}`}>
                     <bdi>{money(tm.dealProfitYear.cents, true)}</bdi>
                   </span>
@@ -525,7 +548,7 @@ export default function HomePage() {
                 .map((r) => (
                   <Link key={r.id} href={`/sales/${r.orderId}`} className={`${s.prow} ${s.hl}`}>
                     <b>{t('ok.payment')}</b>
-                    <span className={`${s.r} ${s.hlText}`}>{t('ok.confirm')} ›</span>
+                    <span className={`${s.r} ${s.hlText}`}>{t('ok.confirm')} <Icon as={CaretRight} size="sm" className={s.arr} /></span>
                     <span className={s.s}>
                       <bdi>{okLine(r)}</bdi>
                     </span>
@@ -555,7 +578,7 @@ export default function HomePage() {
                 <button key={a.kind} type="button" className={s.prow} onClick={openAtt(a)}>
                   <span>{attTitle(a)}</span>
                   <span className={s.r}>
-                    {attValue(a)} ›
+                    {attValue(a)} <Icon as={CaretRight} size="sm" className={s.arr} />
                   </span>
                 </button>
               ),
@@ -595,7 +618,7 @@ export default function HomePage() {
       tone = 'accent';
       sub = t('whatToDo.newFrom', { name });
       act = (
-        <Button size="sm" variant="primary" busy={approve.busy && approve.variables === st.id} onClick={(e) => (e.stopPropagation(), approve.mutate(st.id))}>
+        <Button size="sm" variant="outline" writes busy={approve.busy && approve.variables === st.id} onClick={(e) => (e.stopPropagation(), approve.mutate(st.id))}>
           {tc('approve')}
         </Button>
       );
@@ -711,6 +734,7 @@ export default function HomePage() {
       <LatePurchaseSheet row={panel === 'late_purchases' ? attention('late_purchases') : null} onClose={() => setPanel(null)} />
       <AllocateSheet open={panel === 'alloc'} onClose={() => setPanel(null)} />
       <BankSheet open={panel === 'bank'} onClose={() => setPanel(null)} />
+      <AskSupplierFor purchaseId={askAgain?.id ?? null} askedOn={askAgain?.askedAt} onClose={() => setAskAgain(null)} />
       <BrokerEmailSheet mail={mail} onClose={() => setMail(null)} />
       <AddCustomerSheet open={adding} onClose={() => setAdding(false)} />
       <NewSaleSheet open={selling} onClose={() => setSelling(false)} onDone={(r) => (setSelling(false), router.push(`/sales/${r.id}`))} />

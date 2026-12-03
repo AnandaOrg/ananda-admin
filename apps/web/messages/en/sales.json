@@ -190,7 +190,15 @@
       "before_shipping": "100% before shipping",
       "half_before_shipping": "50% now, 50% before shipping",
       "after_delivery_30": "30 days after delivery"
-    }
+    },
+    "purchaseLate": "It comes with purchase {number} from {supplier}, which is now {n, plural, one {# day} other {# days}} late. Allocate the stock here when it arrives.",
+    "openPurchase": "Open {number}",
+    "askSupplier": "Ask supplier",
+    "correctionPending": "Correction pending",
+    "correctionWaiting": "Correction waiting for your OK",
+    "correctionAsked": "{name} asked to change the cartons: {changes}.",
+    "correctionBecause": "Reason: {reason}.",
+    "correctionLocked": "Send to warehouse stays locked until you approve or decline the correction."
   },
   "flow": {
     "payment_request": "Payment request sent",
@@ -246,7 +254,8 @@
     "unlocksAfterRequest": "Unlocks when the payment request is sent",
     "unlocksAfterFull": "Unlocks after the deposit and the rest are paid",
     "unlocksRest": "Unlocks when the rest is paid: {left}",
-    "whenDeliveredAfter": "When delivered · due 30 days later"
+    "whenDeliveredAfter": "When delivered · due 30 days later",
+    "waitingStockLate": "Waiting for {flavours} · {purchase}, {n, plural, one {# day} other {# days}} late"
   },
   "money": {
     "total": "Total incl. VAT",

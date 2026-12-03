@@ -310,6 +310,14 @@
   },
   "searchNone": "Няма съвпадения за „{q}“",
   "notify": {
+    "claim_request": {
+      "title": "{broker} иска да поеме {customer}",
+      "body": "Свободен клиент · чака вашето одобрение"
+    },
+    "take_over_request": {
+      "title": "{broker} иска да поеме {customer} от друг брокер",
+      "body": "Сега при {owner} · чака вашето одобрение"
+    },
     "customer_approval": {
       "title": "{broker} иска да добави {customer}",
       "body": "{vatValid, select, yes {Нов клиент · ДДС номерът е валиден} other {Нов клиент}}"
@@ -463,7 +471,7 @@
     },
     "approved": {
       "title": "Одобрено: {label}",
-      "body": "{kind, select, new_customer {Можете да започнете продажба.} special_price {Проформата ще използва одобрената цена.} other {Клиентът получи коригираната проформа.}}"
+      "body": "{kind, select, new_customer {Можете да започнете продажба.} claim {Можете да започнете продажба.} take_over {Можете да започнете продажба.} special_price {Проформата ще използва одобрената цена.} other {Клиентът получи коригираната проформа.}}"
     },
     "declined": {
       "title": "Отказано: {label}",

@@ -46,6 +46,9 @@ export class BrokersService {
   private totalsSql() {
     return {
       readyCents: sql<number>`coalesce(sum(${commissionEntries.amountCents}) filter (where ${commissionEntries.status} = 'ready'), 0)::int`,
+      // A5: credit notes on orders whose commission was already paid come off the next payout (negative entries).
+      readyCreditCents: sql<number>`coalesce(-sum(${commissionEntries.amountCents}) filter (where ${commissionEntries.status} = 'ready' and ${commissionEntries.amountCents} < 0), 0)::int`,
+      readyCreditUnits: sql<number>`coalesce(-sum(${commissionEntries.units}) filter (where ${commissionEntries.status} = 'ready' and ${commissionEntries.amountCents} < 0), 0)::int`,
       comingCents: sql<number>`coalesce(sum(${commissionEntries.amountCents}) filter (where ${commissionEntries.status} = 'coming'), 0)::int`,
       sentCents: sql<number>`coalesce(sum(${commissionEntries.amountCents}) filter (where ${commissionEntries.status} = 'sent'), 0)::int`,
       paidThisYearCents: sql<number>`coalesce(sum(${commissionEntries.amountCents}) filter (where ${commissionEntries.status} = 'paid' and ${commissionEntries.paidAt} >= ${new Date(new Date().getFullYear(), 0, 1)}), 0)::int`,
@@ -112,6 +115,8 @@ export class BrokersService {
         ordersThisMonth: Number(s?.month ?? 0),
         lastOrderAt: s?.last ? new Date(s.last).toISOString() : null,
         readyCents: Number(m?.readyCents ?? 0),
+        readyCreditCents: Number(m?.readyCreditCents ?? 0),
+        readyCreditUnits: Number(m?.readyCreditUnits ?? 0),
         comingCents: Number(m?.comingCents ?? 0),
         sentCents: Number(m?.sentCents ?? 0),
         paidThisYearCents: Number(m?.paidThisYearCents ?? 0),

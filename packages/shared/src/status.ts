@@ -67,7 +67,8 @@ export type PurchaseStatus = (typeof PURCHASE_STATUSES)[number];
 /** Progress steps of a purchase (FR-PUR-6, §6.4). */
 export const PURCHASE_FLOW_STEPS = ['ordered', 'on_the_way', 'supplier_invoice', 'paid_supplier', 'landed_cost'] as const;
 
-export const APPROVAL_TYPES = ['new_customer', 'special_price', 'correction'] as const;
+/** claim / take_over: a broker asks for a free customer, or for another broker's customer (Royi Q07, Q10). */
+export const APPROVAL_TYPES = ['new_customer', 'special_price', 'correction', 'claim', 'take_over'] as const;
 export type ApprovalType = (typeof APPROVAL_TYPES)[number];
 export type ApprovalStatus = 'pending' | 'approved' | 'declined';
 

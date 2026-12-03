@@ -142,6 +142,13 @@ export class CustomersService {
     // Rule "what happens at the end": customers either become free to claim or stay with their broker.
     const freeAtEnd = (await this.settings.rules()).ownership.atEnd === 'free_to_claim';
     const visible = freeAtEnd || auth.perms.scope !== 'own' ? rows : rows.filter((r) => r.c.brokerId === auth.user.id);
+    // A broker's own claims and take-overs still waiting for an Admin (Royi Q07, Q10).
+    const asked = auth.perms.scope === 'own' && visible.length
+      ? await this.db
+          .select({ customerId: approvalRequests.customerId })
+          .from(approvalRequests)
+          .where(and(eq(approvalRequests.requestedById, auth.user.id), eq(approvalRequests.status, 'pending'), inArray(approvalRequests.type, ['claim', 'take_over'])))
+      : [];
     return {
       items: visible.map((r) => {
         const mine = auth.perms.scope !== 'own' || r.c.brokerId === auth.user.id;
@@ -164,6 +171,7 @@ export class CustomersService {
           approvalId: req?.id ?? null,
           requestedBy: req?.name ?? null,
           requestedAt: req?.createdAt ?? null,
+          askedForIt: asked.some((a) => a.customerId === r.c.id),
           mine,
         };
       }),
@@ -185,7 +193,12 @@ export class CustomersService {
     if (auth.perms.scope === 'own' && c.brokerId !== auth.user.id && !freeAtEnd) throw new NotFoundException({ message: 'Customer not found' });
     if (auth.perms.scope === 'own' && c.brokerId !== auth.user.id) {
       // Free to claim: show who it is, not their money or history.
-      return { customer: { id: c.id, companyName: c.companyName, vatNumber: c.vatNumber, city: c.city, country: c.country, ownedUntil: c.ownedUntil }, freeToClaim: true, ownershipMonths: rules.ownership.months };
+      const [asked] = await this.db
+        .select({ id: approvalRequests.id })
+        .from(approvalRequests)
+        .where(and(eq(approvalRequests.customerId, c.id), eq(approvalRequests.requestedById, auth.user.id), eq(approvalRequests.status, 'pending'), inArray(approvalRequests.type, ['claim', 'take_over'])))
+        .limit(1);
+      return { customer: { id: c.id, companyName: c.companyName, vatNumber: c.vatNumber, city: c.city, country: c.country, ownedUntil: c.ownedUntil }, freeToClaim: true, askedForIt: !!asked, ownershipMonths: rules.ownership.months };
     }
     const [broker] = c.brokerId ? await this.db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(eq(users.id, c.brokerId)) : [null];
     const [ords, pays, docs, contacts, history, pending] = await Promise.all([
@@ -213,6 +226,10 @@ export class CustomersService {
     const credits = docs.filter((d) => d.type === 'credit_note');
     const lastOrder = ords.find((o) => open(o.status)) ?? null;
     const status = displayStatus(c, late, today, freeAtEnd);
+    // How often they order (Royi A3): the average gap between payment requests, with two or more.
+    const sent = ords.filter((o) => open(o.status) && o.requestSentAt).map((o) => new Date(o.requestSentAt!).getTime()).sort((a, b) => a - b);
+    const everyDays = sent.length >= 2 ? Math.max(1, Math.round((sent.at(-1)! - sent[0]) / (sent.length - 1) / 86_400_000)) : null;
+    const dueOn = everyDays ? isoDate(addDays(new Date(sent.at(-1)!), everyDays)) : null;
     return {
       customer: { ...c, displayStatus: status },
       broker: status === 'free_to_claim' ? null : broker,
@@ -221,6 +238,7 @@ export class CustomersService {
         owesCents: owes,
         lateCents: late,
         lastOrder: lastOrder && { id: lastOrder.id, number: lastOrder.number, createdAt: lastOrder.requestSentAt ?? lastOrder.createdAt },
+        rhythm: everyDays && dueOn ? { everyDays, dueOn, overdue: dueOn < today } : null,
         deliveredSalesCents: delivered,
         vatRegime: vatRegime(c.country, c.vatValid),
       },
@@ -427,17 +445,76 @@ export class CustomersService {
     });
   }
 
+  /**
+   * Claim a free customer. A broker's claim goes to an Admin (Royi Q07: "Brokers can no longer claim a
+   * free customer on their own"); an Admin claiming for themselves takes it straight away.
+   */
   async claim(auth: AuthContext, id: string) {
     return this.db.transaction(async (tx) => {
       const [c] = await tx.select().from(customers).where(eq(customers.id, id)).for('update');
       if (!c || c.status !== 'active' || !c.ownedUntil || c.ownedUntil >= isoDate()) throw new ConflictException({ message: 'This customer is not free to claim' });
       const rules = await this.settings.rules(tx);
       if (rules.ownership.atEnd !== 'free_to_claim') throw new ConflictException({ message: 'Customers stay with their broker when ownership ends' });
+      if (auth.perms.scope === 'own') {
+        await this.assertNoOwnerRequest(tx, id);
+        const [last] = await tx.select({ at: orders.requestSentAt, brokerName: users.name }).from(orders).leftJoin(users, eq(users.id, orders.brokerId)).where(and(eq(orders.customerId, id), isNotNull(orders.requestSentAt))).orderBy(desc(orders.requestSentAt)).limit(1);
+        const [req] = await tx
+          .insert(approvalRequests)
+          .values({ type: 'claim', customerId: id, requestedById: auth.user.id, payload: { fromBrokerId: c.brokerId, freeSince: c.ownedUntil, lastOrderAt: last?.at ?? null, lastOrderBroker: last?.brokerName ?? null } })
+          .returning();
+        await this.audit.log(auth, { category: 'customers', action: 'claim_requested', recordType: 'customer', recordId: id, recordLabel: c.companyName }, tx);
+        await this.notify.send('claim_request', { roles: ['system_admin', 'admin'] }, { broker: auth.user.name, customer: c.companyName }, `/home?review=${req.id}`, tx);
+        return { ok: true, requested: true };
+      }
       const ownedUntil = isoDate(addMonths(new Date(), rules.ownership.months));
       await tx.update(customers).set({ brokerId: auth.user.id, ownedUntil, ownershipWarnedAt: null }).where(eq(customers.id, id));
       await this.audit.log(auth, { category: 'customers', action: 'customer_claimed', recordType: 'customer', recordId: id, recordLabel: c.companyName, changes: { brokerId: { from: c.brokerId, to: auth.user.id }, ownedUntil: { from: c.ownedUntil, to: ownedUntil } } }, tx);
       return { ok: true, ownedUntil };
     });
+  }
+
+  /** A broker asks to take over another broker's customer, with a reason; an Admin decides (Royi Q10). */
+  async requestTakeOver(auth: AuthContext, id: string, reason: string) {
+    return this.db.transaction(async (tx) => {
+      const [c] = await tx.select().from(customers).where(eq(customers.id, id)).for('update');
+      if (!c || c.status !== 'active' || !c.brokerId) throw new NotFoundException({ message: 'Customer not found' });
+      if (c.brokerId === auth.user.id) throw new ConflictException({ message: 'This customer is already yours' });
+      if (c.ownedUntil && c.ownedUntil < isoDate()) throw new ConflictException({ message: 'This customer is free to claim. Claim it instead.' });
+      await this.assertNoOwnerRequest(tx, id);
+      const [owner] = await tx.select({ name: users.name }).from(users).where(eq(users.id, c.brokerId));
+      const [req] = await tx.insert(approvalRequests).values({ type: 'take_over', customerId: id, requestedById: auth.user.id, reason, payload: { fromBrokerId: c.brokerId, fromBrokerName: owner?.name ?? null, ownedUntil: c.ownedUntil } }).returning();
+      await this.audit.log(auth, { category: 'customers', action: 'take_over_requested', recordType: 'customer', recordId: id, recordLabel: c.companyName, meta: { reason } }, tx);
+      await this.notify.send('take_over_request', { roles: ['system_admin', 'admin'] }, { broker: auth.user.name, customer: c.companyName, owner: owner?.name ?? '' }, `/home?review=${req.id}`, tx);
+      return { ok: true, requested: true };
+    });
+  }
+
+  /** One open claim or take-over per customer at a time. */
+  private async assertNoOwnerRequest(tx: Tx, customerId: string) {
+    const [open] = await tx
+      .select({ id: approvalRequests.id })
+      .from(approvalRequests)
+      .where(and(eq(approvalRequests.customerId, customerId), eq(approvalRequests.status, 'pending'), inArray(approvalRequests.type, ['claim', 'take_over'])))
+      .limit(1);
+    if (open) throw new ConflictException({ message: 'Someone already asked for this customer. An Admin decides soon.' });
+  }
+
+  /**
+   * An Admin approved a claim or take-over: the customer is the broker's for N months from now (then from each
+   * payment). Returns what it was before, so Undo can put it back.
+   */
+  async assignFromRequest(tx: Tx, auth: AuthContext, customerId: string, brokerId: string, kind: 'claim' | 'take_over') {
+    const [c] = await tx.select().from(customers).where(eq(customers.id, customerId)).for('update');
+    if (!c || c.status !== 'active') throw new ConflictException({ message: 'This customer is no longer active' });
+    const rules = await this.settings.rules(tx);
+    const ownedUntil = isoDate(addMonths(new Date(), rules.ownership.months));
+    await tx.update(customers).set({ brokerId, ownedUntil, ownershipWarnedAt: null }).where(eq(customers.id, customerId));
+    const changes = { brokerId: { from: c.brokerId, to: brokerId }, ownedUntil: { from: c.ownedUntil, to: ownedUntil } };
+    await this.audit.log(auth, { category: 'customers', action: kind === 'claim' ? 'claim_approved' : 'take_over_approved', recordType: 'customer', recordId: customerId, recordLabel: c.companyName, changes }, tx);
+    await this.notify.send('customer_assigned_until', { users: [brokerId] }, { customer: c.companyName, until: ownedUntil }, `/customers/${customerId}`, tx);
+    const [broker] = await tx.select({ name: users.name }).from(users).where(eq(users.id, brokerId));
+    if (kind === 'take_over' && c.brokerId && c.brokerId !== brokerId) await this.notify.send('customer_moved', { users: [c.brokerId] }, { customer: c.companyName, broker: broker?.name ?? '', hasBroker: 'yes' }, '/customers', tx);
+    return { customer: c, before: { brokerId: c.brokerId, ownedUntil: c.ownedUntil }, ownedUntil };
   }
 
   /** Admin moves a customer to another broker (or to no broker); open orders stay with the previous broker (FR-CUST-5). */

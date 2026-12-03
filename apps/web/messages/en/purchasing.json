@@ -257,12 +257,14 @@
     "subject": {
       "arrival_date": "Purchase {number} · update",
       "invoice_copy": "Purchase {number} · invoice",
-      "other": "Purchase {number}"
+      "other": "Purchase {number}",
+      "again": "Purchase {number} · still waiting for an update"
     },
     "body": {
       "arrival_date": "Hello, could you let us know when purchase {number} will arrive? It was expected on {expected}. Thank you, ANANDA",
       "invoice_copy": "Hello, could you send us the invoice for purchase {number} from {ordered}? Thank you, ANANDA",
-      "other": "Hello, about our purchase {number} from {ordered}: \n\nThank you, ANANDA"
+      "other": "Hello, about our purchase {number} from {ordered}: \n\nThank you, ANANDA",
+      "again": "Hello, we wrote to you on {asked} about purchase {number}, which was expected on {expected}, and haven't heard back yet. Could you let us know when it will arrive? Thank you, ANANDA"
     }
   },
   "docs": {

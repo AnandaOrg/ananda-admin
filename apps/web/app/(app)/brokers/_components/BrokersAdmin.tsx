@@ -95,7 +95,7 @@ export function BrokersAdmin() {
   };
   const countersignButton = (a: BrokerRow, phone = false) =>
     a.setup === 'countersign' && mayEdit ? (
-      <Button size={phone ? 'md' : 'sm'} variant="primary" icon={Signature} onClick={() => setCounter(a.id)}>
+      <Button size={phone ? 'md' : 'sm'} variant="outline" icon={Signature} onClick={() => setCounter(a.id)}>
         {t('table.countersign')}
       </Button>
     ) : null;
@@ -214,13 +214,12 @@ export function BrokersAdmin() {
                   {a.name}
                   <span className={s.sub}>{lastOrder(a)}</span>
                 </span>
-                {a.nudgedToday ? (
-                  <Pill tone="good">{t('didntSell.nudged')}</Pill>
-                ) : mayEdit ? (
-                  <Button size="sm" icon={EnvelopeSimple} onClick={() => setMail({ broker: a, kind: 'nudge' })}>
+                {/* Royi C4: a lighter grey than the tile, and it stays a button after sending (no "Nudged" mark). */}
+                {mayEdit && (
+                  <Button size="sm" className="raised" icon={EnvelopeSimple} onClick={() => setMail({ broker: a, kind: 'nudge' })}>
                     {t('didntSell.nudge')}
                   </Button>
-                ) : null}
+                )}
               </span>
             ))}
           </div>
@@ -239,7 +238,6 @@ export function BrokersAdmin() {
               <span className="row between">
                 <span className={s.pname}>
                   {a.name}
-                  {a.nudgedToday && <Pill tone="good">{t('didntSell.nudged')}</Pill>}
                   {a.status === 'invited' && <Pill tone="mute">{t('table.status.invited')}</Pill>}
                   {a.setup === 'countersign' && <Pill tone="warn">{t('table.toCountersign')}</Pill>}
                 </span>
@@ -267,8 +265,8 @@ export function BrokersAdmin() {
                 {payButtons(a, true)}
               </div>
             )}
-            {d.didntSellIds.includes(a.id) && !a.nudgedToday && mayEdit && (
-              <Button block icon={EnvelopeSimple} onClick={() => setMail({ broker: a, kind: 'nudge' })}>
+            {d.didntSellIds.includes(a.id) && mayEdit && (
+              <Button block className="raised" icon={EnvelopeSimple} onClick={() => setMail({ broker: a, kind: 'nudge' })}>
                 {t('didntSell.nudgeLong')}
               </Button>
             )}

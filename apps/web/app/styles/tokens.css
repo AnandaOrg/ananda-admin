@@ -43,6 +43,9 @@
   --warn-pill: #2A2312;
   --warn-pill-ink: #F0B429;
   --count-accent: #22240F;
+  --btn-raised: #2E2E33;
+  --btn-raised-line: #3D3D44;
+  --btn-raised-hover: #38383E;
   --count-accent-ink: #E4F04E;
   --count-bad: #2B1715;
   --count-bad-ink: #F2685E;
@@ -100,6 +103,9 @@
   --warn-pill: #FCE7A6;
   --warn-pill-ink: #2A2A28;
   --count-accent: #EEF76E;
+  --btn-raised: #FFFFFF;
+  --btn-raised-line: #D9D9D9;
+  --btn-raised-hover: #F0F0F0;
   --count-accent-ink: #2A2A28;
   --count-bad: #F5CBC6;
   --count-bad-ink: #9E1F18;

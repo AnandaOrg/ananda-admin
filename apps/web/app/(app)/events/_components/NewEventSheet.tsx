@@ -3,11 +3,13 @@
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
-import { isoDate } from '@ananda/shared';
+import { DEFAULT_RULES, isoDate } from '@ananda/shared';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
+import { useFmt } from '@/lib/format';
+import { useSession } from '@/lib/session';
 import { ActionError, Button, DateField, Sheet, TextField } from '@/components/ui';
-import type { EventKind } from './types';
+import type { EventKind, EventSellers } from './types';
 
 /** A row of choice chips; `multi` lets several be on at once. */
 function PickChips({ label, options, isOn, onPick }: { label: string; options: { value: string; label: string }[]; isOn: (v: string) => boolean; onPick: (v: string) => void }) {
@@ -22,7 +24,7 @@ function PickChips({ label, options, isOn, onPick }: { label: string; options: {
   );
 }
 
-/** New event (FR-EVT-2): name, from, to, place, type and invited brokers. */
+/** New event (FR-EVT-2): name, from, to, place, type, who sells (A13) and the brokers selling there. */
 export function NewEventSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useTranslations('events');
   const tc = useTranslations('common');
@@ -32,7 +34,12 @@ export function NewEventSheet({ open, onClose }: { open: boolean; onClose: () =>
   const [endsOn, setEndsOn] = useState(today);
   const [place, setPlace] = useState('');
   const [kind, setKind] = useState<EventKind | null>(null);
+  const [sellers, setSellers] = useState<EventSellers>('brokers');
   const [brokerIds, setBrokerIds] = useState<string[]>([]);
+  const { unit } = useFmt();
+  const { canView } = useSession();
+  const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<{ rules: { commissionPerUnitCents: number } }>('/settings'), enabled: open && canView('settings') });
+  const perUnit = unit(settings.data?.rules.commissionPerUnitCents ?? DEFAULT_RULES.commissionPerUnitCents);
   const brokers = useQuery({ queryKey: ['brokers-list'], queryFn: () => api.get<{ id: string; name: string }[]>('/customers/brokers'), enabled: open });
   useEffect(() => {
     if (!open) return;
@@ -41,9 +48,10 @@ export function NewEventSheet({ open, onClose }: { open: boolean; onClose: () =>
     setEndsOn(today);
     setPlace('');
     setKind(null);
+    setSellers('brokers');
     setBrokerIds([]);
   }, [open, today]);
-  const act = useAction(() => api.post<{ id: string }>('/events', { name, startsOn, endsOn, place, kind, brokerIds }), {
+  const act = useAction(() => api.post<{ id: string }>('/events', { name, startsOn, endsOn, place, kind, sellers, brokerIds: sellers === 'staff' ? [] : brokerIds }), {
     success: () => t('form.created'),
     successAction: (r) => ({ label: tc('view'), href: `/events/${r.id}` }),
     onDone: () => onClose(),
@@ -79,18 +87,25 @@ export function NewEventSheet({ open, onClose }: { open: boolean; onClose: () =>
       <span className="overline">{t('form.kind')}</span>
       <PickChips label={t('form.kind')} options={(['event', 'festival'] as const).map((k) => ({ value: k, label: t(`kind.${k}`) }))} isOn={(v) => v === kind} onPick={(v) => setKind(v as EventKind)} />
       {f.kind && <span className="an-help error">{f.kind}</span>}
-      <span className="overline">{t('form.brokers')}</span>
-      {brokers.isSuccess && brokers.data.length === 0 ? (
-        <span className="body-sm muted">{t('form.noBrokers')}</span>
-      ) : (
-        <PickChips
-          label={t('form.brokers')}
-          options={(brokers.data ?? []).map((a) => ({ value: a.id, label: a.name }))}
-          isOn={(v) => brokerIds.includes(v)}
-          onPick={(v) => setBrokerIds((x) => (x.includes(v) ? x.filter((y) => y !== v) : [...x, v]))}
-        />
+      <span className="overline">{t('form.sellers')}</span>
+      <PickChips label={t('form.sellers')} options={(['brokers', 'staff'] as const).map((k) => ({ value: k, label: t(`form.sellersKind.${k}`) }))} isOn={(v) => v === sellers} onPick={(v) => setSellers(v as EventSellers)} />
+      <span className="body-sm muted">{t('form.sellersHelp', { perUnit })}</span>
+      {sellers === 'brokers' && (
+        <>
+          <span className="overline">{t('form.brokers')}</span>
+          {brokers.isSuccess && brokers.data.length === 0 ? (
+            <span className="body-sm muted">{t('form.noBrokers')}</span>
+          ) : (
+            <PickChips
+              label={t('form.brokers')}
+              options={(brokers.data ?? []).map((a) => ({ value: a.id, label: a.name }))}
+              isOn={(v) => brokerIds.includes(v)}
+              onPick={(v) => setBrokerIds((x) => (x.includes(v) ? x.filter((y) => y !== v) : [...x, v]))}
+            />
+          )}
+          {f.brokerIds && <span className="an-help error">{f.brokerIds}</span>}
+        </>
       )}
-      {f.brokerIds && <span className="an-help error">{f.brokerIds}</span>}
       <ActionError action={act} />
     </Sheet>
   );

@@ -4,12 +4,12 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
-import { vatOf } from '@ananda/shared';
+import { UNITS_PER_CARTON, vatOf } from '@ananda/shared';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
 import { useFmt, iso } from '@/lib/format';
 import { useSession } from '@/lib/session';
-import { ActionError, Bank, Button, CaretRight, EnvelopeSimple, FileText, Icon, Pill, Sheet, Signature, Skeleton, TextField, Users, CodeStep, StepUpButtons, useStepUp } from '@/components/ui';
+import { ActionError, Bank, Button, WarningCircle, CaretRight, EnvelopeSimple, FileText, Icon, Pill, Sheet, Signature, Skeleton, TextField, Users, CodeStep, StepUpButtons, useStepUp } from '@/components/ui';
 import { PolishableText } from './MailDraft';
 import type { BrokerDetail, BrokerRow, BrokerSetup, BrokersOverview, Earnings } from './types';
 import s from '../brokers.module.css';
@@ -34,6 +34,9 @@ export function SendToPaySheet({ broker, accountingEmail, perUnitCents, onClose 
   if (!broker) return null;
   const sum = broker.readyCents;
   const vat = vatOf(sum);
+  // A5: a credit note on commission already paid comes off this payout; VAT and To pay are after it.
+  const credit = broker.readyCreditCents ?? 0;
+  const creditCartons = Math.round((broker.readyCreditUnits ?? 0) / UNITS_PER_CARTON);
   const totals = (
     <div className={s.box}>
       <div className={s.tot}>
@@ -42,8 +45,16 @@ export function SendToPaySheet({ broker, accountingEmail, perUnitCents, onClose 
       </div>
       <div className={s.tot}>
         <span>{t('pay.commission')}</span>
-        <bdi>{money(sum)}</bdi>
+        <bdi>{money(sum + credit)}</bdi>
       </div>
+      {credit > 0 && (
+        <div className={`${s.tot} ${s.creditLine}`}>
+          <span>
+            <b>{t('pay.creditNote')}</b> · {t('pay.cartonsReturned', { n: creditCartons })}
+          </span>
+          <bdi>−{money(credit)}</bdi>
+        </div>
+      )}
       <div className={s.tot}>
         <span>{t('pay.vat')}</span>
         <bdi>{money(vat)}</bdi>
@@ -69,6 +80,12 @@ export function SendToPaySheet({ broker, accountingEmail, perUnitCents, onClose 
         <>
           <TextField label={t('pay.to')} value={accountingEmail ?? t('pay.noEmail')} readOnly />
           {totals}
+          {credit > 0 && (
+            <div className={s.creditNote} role="note">
+              <Icon as={WarningCircle} size="sm" />
+              <span>{t.rich('pay.creditText', { name: first(broker.name), n: creditCartons, amount: money(credit), b: (c) => <b>{c}</b> })}</span>
+            </div>
+          )}
           <div>
             <div className={s.sgrp}>{t('pay.attached')}</div>
             <div className={s.doc}>

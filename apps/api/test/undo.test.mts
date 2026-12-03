@@ -66,15 +66,51 @@ test('Undo a customer move: back to the old broker, refused once anything change
   assert.equal((await admin.req('POST', `/customers/${c.id}/change-broker/undo`)).status, 409, 'cannot undo twice');
 });
 
-test('Undo a claim: the customer is free again, refused for someone else', async () => {
+test('Claim a customer: a broker asks, an Admin approves, and Undo frees it again (Royi Q07)', async () => {
   const ivan = await as('ivan@ananda.bg');
+  const maya = await as('maya@ananda.bg');
   const free = ((await ivan.req('GET', '/customers')).data.items as { id: string; status: string }[]).find((x) => x.status === 'free_to_claim');
   if (!free) return; // needs a customer whose ownership has ended
-  assert.equal((await as('maya@ananda.bg').then((p) => p.req('POST', `/customers/${free.id}/claim/undo`))).status, 404);
-  assert.equal((await ivan.req('POST', `/customers/${free.id}/claim`)).status, 200);
-  assert.equal((await ivan.req('POST', `/customers/${free.id}/claim/undo`)).status, 200);
-  assert.equal(((await ivan.req('GET', '/customers')).data.items as { id: string; status: string }[]).find((x) => x.id === free.id)?.status, 'free_to_claim');
-  assert.equal((await ivan.req('POST', `/customers/${free.id}/claim/undo`)).status, 404, 'no longer his');
+  type Req = { id: string; type: string; customerId: string | null };
+  const pendingFor = async () => ((await maya.req('GET', '/approvals')).data as Req[]).filter((a) => a.customerId === free.id && (a.type === 'claim' || a.type === 'take_over'));
+  for (const a of await pendingFor()) await maya.req('POST', `/approvals/${a.id}/decline`, { reason: 'not_now' }); // a leftover from an earlier run
+  const asked = await ivan.req('POST', `/customers/${free.id}/claim`);
+  assert.equal(asked.status, 200);
+  assert.equal(asked.data.requested, true, 'a broker asks; the customer does not move yet');
+  assert.equal((await ivan.req('POST', `/customers/${free.id}/claim`)).status, 409, 'one open request per customer');
+  const row = ((await ivan.req('GET', '/customers')).data.items as { id: string; status: string; askedForIt: boolean }[]).find((x) => x.id === free.id);
+  assert.equal(row?.status, 'free_to_claim');
+  assert.equal(row?.askedForIt, true);
+  const [req] = await pendingFor();
+  assert.ok(req, 'the request waits in Needs your OK');
+  const review = (await maya.req('GET', `/approvals/${req.id}`)).data as { owner: { name: string | null }; customer: { id: string } };
+  assert.equal(review.owner.name, null, 'nobody has it now');
+  assert.equal((await maya.req('POST', `/approvals/${req.id}/approve`)).status, 200);
+  assert.equal(((await ivan.req('GET', '/customers')).data.items as { id: string; mine: boolean; status: string }[]).find((x) => x.id === free.id)?.mine, true, 'approved: it is his');
+  assert.equal((await maya.req('POST', `/approvals/${req.id}/undo`)).status, 200);
+  assert.equal(((await ivan.req('GET', '/customers')).data.items as { id: string; status: string }[]).find((x) => x.id === free.id)?.status, 'free_to_claim', 'undone: free again');
+  assert.equal((await maya.req('POST', `/approvals/${req.id}/decline`, { reason: 'not_now' })).status, 200); // leave the demo as it was
+});
+
+test('Take over another broker\'s customer: asked with a reason, declined without moving it (Royi Q10)', async () => {
+  const ivan = await as('ivan@ananda.bg');
+  const maya = await as('maya@ananda.bg');
+  const other = ((await maya.req('GET', '/customers')).data.items as { id: string; status: string; brokerName: string | null; mine: boolean }[]).find((x) => x.status === 'active' && x.brokerName && !x.brokerName.startsWith('Ivan'));
+  if (!other) return;
+  type Req = { id: string; type: string; customerId: string | null };
+  const pendingFor = async () => ((await maya.req('GET', '/approvals')).data as Req[]).filter((a) => a.customerId === other.id && (a.type === 'claim' || a.type === 'take_over'));
+  for (const a of await pendingFor()) await maya.req('POST', `/approvals/${a.id}/decline`, { reason: 'not_now' });
+  assert.equal((await ivan.req('POST', `/customers/${other.id}/take-over`, {})).status, 400, 'a reason is needed');
+  assert.equal((await maya.req('POST', `/customers/${other.id}/take-over`, { reason: 'x' })).status, 403, 'Admins change the broker directly');
+  assert.equal((await ivan.req('POST', `/customers/${other.id}/take-over`, { reason: 'They asked to work with me' })).status, 200);
+  const [req] = await pendingFor();
+  assert.equal(req?.type, 'take_over');
+  const review = (await maya.req('GET', `/approvals/${req.id}`)).data as { owner: { name: string | null }; reason: string };
+  assert.equal(review.owner.name, other.brokerName);
+  assert.equal(review.reason, 'They asked to work with me');
+  assert.equal((await maya.req('POST', `/approvals/${req.id}/decline`, { reason: 'ask_owner' })).status, 200);
+  const after = ((await maya.req('GET', '/customers')).data.items as { id: string; brokerName: string | null }[]).find((x) => x.id === other.id);
+  assert.equal(after?.brokerName, other.brokerName, 'declined: it stays where it was');
 });
 
 test('Undo Remove logo restores it, once', async () => {

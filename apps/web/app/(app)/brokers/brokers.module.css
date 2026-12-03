@@ -44,6 +44,14 @@
 .tot.big { font: 500 22px/28px var(--font-sans); }
 .tot.big > :first-child { color: var(--text); }
 .rule { border-top: 1px solid var(--line-soft); margin: 2px 0; }
+/* A5: the credit note line in Send to pay (tinted) and the red note under the totals */
+.creditLine { margin-inline: calc(-1 * var(--space-2)); padding: var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--bad-line); background: var(--bad-soft); }
+.creditLine > :first-child { color: var(--text); }
+.creditLine > :first-child b { font-weight: 600; }
+.creditLine bdi { color: var(--bad); font-weight: 500; }
+.creditNote { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--bad-line); background: var(--bad-soft); font: 400 13px/18px var(--font-sans); }
+.creditNote > :global(.an-ic) { color: var(--bad); margin-top: 1px; }
+.creditNote b { font-weight: 600; }
 .sgrp { margin-top: var(--space-2); font: 600 12px/16px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
 .na { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; min-height: 56px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-2); color: var(--text); text-decoration: none; font: 400 14px/20px var(--font-sans); }
 .na .ico { width: 34px; height: 34px; border-radius: var(--radius-md); display: grid; place-items: center; background: var(--bg); }

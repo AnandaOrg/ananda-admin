@@ -9,6 +9,9 @@ export interface BrokerRow {
   ordersThisMonth: number;
   lastOrderAt: string | null;
   readyCents: number;
+  /** Credit notes on already-paid commission, coming off this payout (A5); readyCents is after them. */
+  readyCreditCents: number;
+  readyCreditUnits: number;
   comingCents: number;
   sentCents: number;
   paidThisYearCents: number;

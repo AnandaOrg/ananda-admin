@@ -171,7 +171,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
           </div>
         )}
         <span className="caption muted">
-          {t('detail.invited')}: {d.brokers.length ? d.brokers.map((a) => a.name).join(', ') : t('noneYet')}
+          {d.event.sellers === 'staff' ? t('detail.staffSell') : `${t('detail.invited')}: ${d.brokers.length ? d.brokers.map((a) => a.name).join(', ') : t('noneYet')}`}
         </span>
       </Card>
 

@@ -43,6 +43,13 @@
       "when": 1795373761029,
       "tag": "0005_sign_in_links",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796327268018,
+      "tag": "0006_admin_qa_round_2",
+      "breakpoints": true
     }
   ]
 }

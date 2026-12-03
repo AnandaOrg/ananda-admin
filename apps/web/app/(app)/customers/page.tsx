@@ -8,7 +8,6 @@ import { api, qs } from '@/lib/api';
 import { useFmt } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { useAction, useMedia } from '@/lib/hooks';
-import { useUndoOwner } from '@/app/(app)/customers/useUndoOwner';
 import { Button, CaretRight, Card, Chips, EmptyState, Icon, ListCard, ListCards, PageHeader, Phone, Pill, Plus, Search, Sheet, Table, Users, searchFilter, type Column } from '@/components/ui';
 import { AddCustomerSheet } from './AddCustomerSheet';
 import { ChangeBrokerSheet } from './ChangeBrokerSheet';
@@ -32,6 +31,8 @@ interface CustomerRow {
   approvalId: string | null;
   requestedBy: string | null;
   requestedAt: string | null;
+  /** The broker asked an Admin for it (claim or take-over) and is waiting (Royi Q07, Q10). */
+  askedForIt?: boolean;
   mine: boolean;
 }
 
@@ -53,8 +54,8 @@ export default function CustomersPage() {
   const [moving, setMoving] = useState<CustomerRow | null>(null);
   const query = qs({ filter });
   const list = useQuery({ queryKey: ['customers', query], queryFn: () => api.get<{ items: CustomerRow[]; counts: Record<Filter, number>; ownershipMonths: number }>(`/customers${query}`) });
-  const undoClaim = useUndoOwner('claim');
-  const claim = useAction((id: string) => api.post(`/customers/${id}/claim`).then(() => id), { success: t('claimed'), successAction: (id) => ({ label: tc('undo'), onClick: () => undoClaim.mutate(id) }), errorToast: true });
+  // A broker's claim goes to an Admin (Royi Q07), so there is nothing to undo here.
+  const claim = useAction((id: string) => api.post(`/customers/${id}/claim`).then(() => id), { success: t('claimed'), errorToast: true });
 
   const counts = list.data?.counts;
   const months = list.data?.ownershipMonths ?? 6;
@@ -96,8 +97,10 @@ export default function CustomersPage() {
       header: tc('status'),
       type: 'status',
       render: (c) =>
-        isBroker && c.status === 'free_to_claim' && !c.mine ? (
-          <Button size="sm" variant="primary" onClick={(e) => (e.stopPropagation(), claim.mutate(c.id))} busy={claim.busy && claim.variables === c.id}>
+        isBroker && c.status === 'free_to_claim' && !c.mine && c.askedForIt ? (
+          <Pill tone="info">{t('asked')}</Pill>
+        ) : isBroker && c.status === 'free_to_claim' && !c.mine ? (
+          <Button size="sm" variant="outline" writes onClick={(e) => (e.stopPropagation(), claim.mutate(c.id))} busy={claim.busy && claim.variables === c.id}>
             {t('claim')}
           </Button>
         ) : (

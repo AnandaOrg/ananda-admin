@@ -257,12 +257,14 @@
     "subject": {
       "arrival_date": "הזמנת רכש {number} · עדכון",
       "invoice_copy": "הזמנת רכש {number} · חשבונית",
-      "other": "הזמנת רכש {number}"
+      "other": "הזמנת רכש {number}",
+      "again": "הזמנת רכש {number} · עדיין ממתינים לעדכון"
     },
     "body": {
       "arrival_date": "שלום, תוכלו לעדכן מתי תגיע הזמנת הרכש {number}? היא הייתה צפויה ב־{expected}. תודה, ANANDA",
       "invoice_copy": "שלום, תוכלו לשלוח לנו את החשבונית להזמנת הרכש {number} מ־{ordered}? תודה, ANANDA",
-      "other": "שלום, בנוגע להזמנת הרכש שלנו {number} מ־{ordered}: \n\nתודה, ANANDA"
+      "other": "שלום, בנוגע להזמנת הרכש שלנו {number} מ־{ordered}: \n\nתודה, ANANDA",
+      "again": "שלום, כתבנו לכם ב־{asked} בנוגע להזמנת הרכש {number}, שהייתה צפויה ב־{expected}, ועדיין לא קיבלנו תשובה. תוכלו לעדכן מתי היא תגיע? תודה, ANANDA"
     }
   },
   "docs": {

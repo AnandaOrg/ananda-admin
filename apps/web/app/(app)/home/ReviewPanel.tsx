@@ -13,7 +13,7 @@ import s from './home.module.css';
 
 interface Review {
   id: string;
-  type: 'new_customer' | 'special_price' | 'correction';
+  type: 'new_customer' | 'special_price' | 'correction' | 'claim' | 'take_over';
   status: 'pending' | 'approved' | 'declined' | 'withdrawn';
   reason: string | null;
   createdAt: string;
@@ -38,6 +38,9 @@ interface Review {
   cartons?: { from: number; to: number; minimum: number; tierChanges: boolean };
   stockReleasedUnits?: number;
   stockNeededUnits?: number;
+  /** claim / take_over: who has the customer now and its last order (Royi Q07, Q10). */
+  owner?: { name: string | null; freeSince?: string | null; until?: string | null };
+  lastOrder?: { at: string; brokerName: string | null } | null;
 }
 
 /**
@@ -90,6 +93,25 @@ export function ReviewPanel({ id, onClose }: { id: string | null; onClose: () =>
         {t('review.keeps', { name: first, n: r.ownershipMonths })}
       </>
     );
+  }
+  if ((r?.type === 'claim' || r?.type === 'take_over') && r.customer) {
+    const c = r.customer;
+    sub = r.createdAt.slice(0, 10) === today ? t('review.requestedToday', { date: date(r.createdAt) }) : t('review.requestedOn', { date: date(r.createdAt) });
+    const vat = !c.vatNumber ? t('review.noVat') : c.vatValid === true ? t('review.vatValid', { vat: c.vatNumber }) : c.vatValid === false ? t('review.vatInvalid', { vat: c.vatNumber }) : t('review.vatUnchecked', { vat: c.vatNumber });
+    rows.push([t('review.company'), c.companyName]);
+    rows.push([t('review.vat'), <bdi key="v">{vat}</bdi>, !c.vatNumber ? undefined : c.vatValid === true ? 'good' : c.vatValid === false ? 'bad' : 'warn']);
+    const o = r.owner;
+    rows.push([t('review.brokerNow'), !o?.name ? t('review.noneFreeSince', { date: date(o?.freeSince ?? null) }) : o.until ? t('review.ownerUntil', { name: o.name, date: date(o.until) }) : o.name]);
+    rows.push([t('review.lastOrder'), r.lastOrder ? (r.lastOrder.brokerName ? t('review.lastOrderWith', { date: date(r.lastOrder.at), name: r.lastOrder.brokerName }) : date(r.lastOrder.at)) : '—']);
+    note =
+      r.type === 'claim' ? (
+        t('review.claimNote')
+      ) : (
+        <>
+          {r.reason && <>{t('review.reasonOf', { name: first, reason: r.reason })} </>}
+          {t('review.takeOverNote', { owner: o?.name ?? '—' })}
+        </>
+      );
   }
   if (r?.type === 'special_price' && r.tier && r.asked && r.discount && r.commission && r.order) {
     sub = t('review.onOrder', { number: r.order.number, cartons: num(r.order.totalCartons), units: num(r.order.totalUnits) });
@@ -201,7 +223,7 @@ export function ReviewPanel({ id, onClose }: { id: string | null; onClose: () =>
                 </Button>
               </div>
               <ActionError action={approve} />
-              <span className={s.caption}>{t(`review.after.${r.type}`, { name: first })}</span>
+              <span className={s.caption}>{t(`review.after.${r.type}`, { name: first, n: r.ownershipMonths })}</span>
             </>
           )}
         </div>
