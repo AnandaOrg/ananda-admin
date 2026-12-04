@@ -159,3 +159,13 @@ test('a refused key is a refusal (401), not unknown', async () => {
   const r = await api(fn).getClient('c-1');
   assert.ok(r.kind === 'rejected' && r.status === 401);
 });
+
+test('a block in front of Smetni (no Smetni error body) says who answered and what', async () => {
+  const html = '<html><head><title>ERROR</title><style>p{}</style></head><body><h1>403 ERROR</h1><p>The request could not be satisfied. Request blocked.</p></body></html>';
+  const res = new Response(html, { status: 403, headers: { 'content-type': 'text/html', via: '1.1 abc.cloudfront.net (CloudFront)', 'x-amz-cf-pop': 'IAD89-C1', 'x-cache': 'Error from cloudfront' } });
+  const { fn } = fake([res]);
+  const r = await api(fn).ping();
+  assert.ok(r.kind === 'rejected');
+  if (r.kind !== 'rejected') return;
+  assert.match(r.message, /^Smetni answered 403 \(CloudFront, POP IAD89-C1, Error from cloudfront\): ERROR 403 ERROR The request could not be satisfied\. Request blocked\.$/);
+});

@@ -130,6 +130,26 @@ interface SmetniErrorBody {
   error?: { type?: string; code?: string; message?: string; request_id?: string; errors?: { location?: string; message?: string }[] | null };
 }
 
+/**
+ * A refusal that did not come from Smetni's application, e.g. "Smetni answered 403 (CloudFront, POP IAD89,
+ * Error from cloudfront): Request blocked…". The headers and the start of the body show who blocked it.
+ */
+export function foreignAnswer(res: Pick<Response, 'status' | 'headers'>, body: string): string {
+  const h = (k: string) => res.headers.get(k);
+  const via = [
+    h('via')?.includes('cloudfront') || h('x-amz-cf-id') ? 'CloudFront' : h('server'),
+    h('x-amz-cf-pop') ? `POP ${h('x-amz-cf-pop')}` : null,
+    h('x-cache'),
+  ].filter(Boolean);
+  const text = body
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+  return `Smetni answered ${res.status}${via.length ? ` (${via.join(', ')})` : ''}${text ? `: ${text}` : ''}`;
+}
+
 export class SmetniApi {
   readonly baseUrl: string;
   private readonly apiKey: string;
@@ -222,7 +242,8 @@ export class SmetniApi {
       kind: 'rejected',
       status: res.status,
       code: err.code ?? `http_${res.status}`,
-      message: err.message ?? `Smetni answered ${res.status}`,
+      // Not Smetni's own error (e.g. a firewall or CDN in front of it said no): say who answered and what.
+      message: err.message ?? foreignAnswer(res, text),
       fields,
       requestId: err.request_id ?? null,
     };
