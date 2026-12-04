@@ -4,8 +4,20 @@
   "noneYet": "אין עדיין לקוחות",
   "searchPlaceholder": "שם או מספר מע״מ",
   "couldntLoad": "לא ניתן לטעון את הלקוחות",
-  "filters": { "all": "הכול", "needs_approval": "ממתין לאישור", "late": "באיחור", "free": "פנוי לשיוך", "archived": "בארכיון" },
-  "cols": { "customer": "לקוח", "ownsUntil": "משויך עד", "lastOrder": "הזמנה אחרונה", "owes": "חייב", "order": "הזמנה" },
+  "filters": {
+    "all": "הכול",
+    "needs_approval": "ממתין לאישור",
+    "late": "באיחור",
+    "free": "פנוי לשיוך",
+    "archived": "בארכיון"
+  },
+  "cols": {
+    "customer": "לקוח",
+    "ownsUntil": "משויך עד",
+    "lastOrder": "הזמנה אחרונה",
+    "owes": "חייב",
+    "order": "הזמנה"
+  },
   "onApproval": "עם האישור",
   "freeSince": "פנוי מאז {date}",
   "freeSinceLabel": "פנוי מאז",
@@ -54,8 +66,16 @@
     "noneYet": "{name} · עדיין בלי ברוקר",
     "reason": "סיבה",
     "chooseReason": "בחירת סיבה",
-    "reasons": { "broker_left": "הברוקר עזב", "customer_request": "הלקוח ביקש", "area_change": "שינוי אזור" },
-    "reasonsDetail": { "broker_left": "הברוקר כבר לא עובד עם ANANDA", "customer_request": "הלקוח רוצה איש קשר אחר", "area_change": "הלקוח נמצא כעת באזור של ברוקר אחר" },
+    "reasons": {
+      "broker_left": "הברוקר עזב",
+      "customer_request": "הלקוח ביקש",
+      "area_change": "שינוי אזור"
+    },
+    "reasonsDetail": {
+      "broker_left": "הברוקר כבר לא עובד עם ANANDA",
+      "customer_request": "הלקוח רוצה איש קשר אחר",
+      "area_change": "הלקוח נמצא כעת באזור של ברוקר אחר"
+    },
     "openStay": "הזמנות פתוחות נשארות אצל {broker}; הזמנות חדשות עוברות לברוקר החדש.",
     "newKeeps": "הברוקר החדש שומר על הלקוח {n} חודשים מכל הזמנה ומקבל עדכון."
   },
@@ -87,7 +107,12 @@
     "vatUnchecked": "{vat} · נבדק לפני חשבון העסקה הראשון",
     "noVat": "אין מספר מע״מ"
   },
-  "vatRegime": { "domestic": "בולגרי 20%", "eu_reverse_charge": "חיוב הפוך 0%", "eu_vat": "בולגרי 20%", "export": "בלי מע״מ בולגרי" },
+  "vatRegime": {
+    "domestic": "בולגרי 20%",
+    "eu_reverse_charge": "חיוב הפוך 0%",
+    "eu_vat": "בולגרי 20%",
+    "export": "בלי מע״מ בולגרי"
+  },
   "tabs": {
     "label": "חלקי הלקוח",
     "orders": "הזמנות",
@@ -249,5 +274,14 @@
     "sendForApproval": "שליחה לאישור",
     "added": "הלקוח נוסף",
     "sent": "נשלח לאישור"
+  },
+  "smetni": {
+    "client": "לקוח ב-Smetni",
+    "none": "נוצר עם החשבונית הראשונה",
+    "link": "קישור",
+    "linkTitle": "קישור ללקוח ב-Smetni",
+    "linkHelp": "אם הלקוח כבר קיים ב-Smetni, הדביקו את מזהה הלקוח כדי שהחשבוניות יגיעו אליו ולא ללקוח חדש. השאירו ריק כדי להסיר את הקישור.",
+    "clientId": "מזהה לקוח ב-Smetni",
+    "linked": "הלקוח מ-Smetni נשמר"
   }
 }

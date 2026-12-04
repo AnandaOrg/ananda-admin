@@ -91,6 +91,10 @@ const KIND: Record<string, [PhosphorIcon, Tone]> = {
   iban_changed: [Gear, 'warn'],
   stock_arrived: [Package, 'good'],
   waiting_again: [Clock, 'warn'],
+  smetni_invoice_stuck: [FileText, 'bad'],
+  smetni_manual: [FileText, 'warn'],
+  smetni_client_replaced: [Users, 'warn'],
+  smetni_total_mismatch: [Coins, 'warn'],
 };
 
 function kindOf(n: Notification): string {

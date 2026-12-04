@@ -69,6 +69,10 @@ const S: Record<string, Record<string, string | number>> = {
   approved: { label: 'S-0008', kind: 'special_price' },
   declined: { label: 'Vino Bar', kind: 'new_customer', reason: 'wrong_details', why: 'VAT or details wrong', message: 'Check the VAT', hasMessage: 'yes' },
   waiting_again: { label: 'S-0008' },
+  smetni_invoice_stuck: { order: 'S-0008', state: 'unknown' },
+  smetni_manual: { doc: 'CN-0003', order: 'S-0008' },
+  smetni_client_replaced: { customer: 'Vino Bar' },
+  smetni_total_mismatch: { order: 'S-0008', doc: '0000000123', smetniCents: 123457, ourCents: 123456 },
 };
 
 /** What the tray does with the data before the message sees it (components/shell/notifications.tsx). */

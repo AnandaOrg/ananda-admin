@@ -440,7 +440,12 @@
       "purchase_received": "קבלת רכש",
       "supplier_payment_recorded": "רישום תשלום לספק",
       "reminder_sent": "שליחת תזכורת תשלום",
-      "uploaded": "העלאת קובץ"
+      "uploaded": "העלאת קובץ",
+      "smetni_client_created": "נוסף לקוח ב-Smetni",
+      "smetni_client_replaced": "הוחלף הלקוח ב-Smetni",
+      "smetni_client_linked": "קושר לקוח מ-Smetni",
+      "smetni_invoice_reset": "החשבונית נשלחה ל-Smetni כחדשה",
+      "smetni_credit_note_entered": "הוזנה הודעת זיכוי ב-Smetni"
     },
     "kickerN": "{n, plural, one {רשומה אחת} other {# רשומות}} · {range} · מהחדש לישן",
     "kickerEmpty": "מהחדש לישן",
@@ -569,7 +574,12 @@
       "part_delivered": "{rec} סומנה כנמסרה חלקית",
       "special_price_undone": "בוטל המחיר המיוחד ב-{rec}",
       "correction_undone": "בוטל התיקון ב-{rec}",
-      "broker_details_added": "נוספו פרטי ברוקר עבור {rec}"
+      "broker_details_added": "נוספו פרטי ברוקר עבור {rec}",
+      "smetni_client_created": "הוסיף/ה את {rec} כלקוח ב-Smetni",
+      "smetni_client_replaced": "יצר/ה לקוח חדש ב-Smetni עבור {rec}",
+      "smetni_client_linked": "קישר/ה את {rec} ללקוח ב-Smetni",
+      "smetni_invoice_reset": "הגדיר/ה שהחשבונית של {rec} תישלח ל-Smetni כחדשה",
+      "smetni_credit_note_entered": "הזין/ה את הודעת הזיכוי {rec} ב-Smetni"
     }
   },
   "settings": {
@@ -640,7 +650,8 @@
         "nextInvoice": "החשבונית הבאה",
         "logo": "מותג ולוגו",
         "logoSet": "הוגדר",
-        "logoNone": "ללא לוגו"
+        "logoNone": "ללא לוגו",
+        "bySmetni": "המספור ב-Smetni"
       },
       "mail": {
         "title": "אימייל",
@@ -724,7 +735,8 @@
         "mail": "האימייל למחסן לעולם לא כולל מחירים.",
         "bank": "שינוי ה-IBAN דורש קוד אימות דו-שלבי ומודיע לשאר המנהלים."
       },
-      "logged": "כל שינוי נרשם ביומן הפעולות."
+      "logged": "כל שינוי נרשם ביומן הפעולות.",
+      "nextInvoiceSmetni": "החשבוניות מונפקות ב-Smetni, שממספרת אותן. משנים את הסדרה שם."
     },
     "fields": {
       "name": "שם מסחרי",

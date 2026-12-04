@@ -63,7 +63,11 @@ interface CustomerCard {
     status: string;
     displayStatus: string;
     brokerId: string | null;
+    /** The client in Smetni (accounting); only sent to Admins and Finance when Smetni is connected. */
+    smetniClientId?: string | null;
   };
+  /** Smetni is connected and this user may see and link the Smetni client. */
+  smetni?: boolean;
   broker?: { id: string; name: string; email: string } | null;
   previousBroker?: { id: string; name: string } | null;
   tiles?: { owesCents: number; lateCents: number; lastOrder: { id: string; number: string; createdAt: string } | null; rhythm: { everyDays: number; dueOn: string; overdue: boolean } | null; deliveredSalesCents: number; vatRegime: 'domestic' | 'eu_reverse_charge' | 'eu_vat' | 'export' };
@@ -85,7 +89,7 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
   const tc = useTranslations('common');
   const router = useRouter();
   const phone = useMedia('(max-width: 767px)');
-  const { isBroker, isAdmin, canEdit } = useSession();
+  const { isBroker, isAdmin, canEdit, can: may } = useSession();
   const { money, unit, date, num } = useFmt();
   const country = useCountryName();
   const [tab, setTab] = useState<Tab>('orders');
@@ -93,11 +97,14 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
   const [selling, setSelling] = useState(false);
   const [contact, setContact] = useState(false);
   const [c, setC] = useState({ name: '', role: '', phone: '', email: '' });
+  const [linking, setLinking] = useState(false);
+  const [smetniId, setSmetniId] = useState('');
   const q = useQuery({ queryKey: ['customers', id], queryFn: () => api.get<CustomerCard>(`/customers/${id}`) });
   // A broker's claim goes to an Admin (Royi Q07): no Undo, the card says it's asked for.
   const claim = useAction(() => api.post(`/customers/${id}/claim`), { success: t('claimed') });
   const submit = useAction(() => api.patch(`/customers/${id}`, { submit: true }), { success: t('new.sent') });
   const archive = useAction((archived: boolean) => api.post(`/customers/${id}/archive`, { archived }), { success: (_r) => t('archivedDone'), errorToast: true });
+  const linkSmetni = useAction(() => api.post(`/accounting/customers/${id}/link`, { smetniClientId: smetniId.trim() || null }), { success: t('smetni.linked'), onDone: () => setLinking(false) });
   const addContact = useAction(() => api.post(`/customers/${id}/contacts`, { name: c.name, role: c.role || undefined, phone: c.phone || undefined, email: c.email || undefined }), {
     success: t('contactAdded'),
     onDone: () => {
@@ -284,6 +291,22 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
           <dd>
             <bdi>{cu.vatNumber || '—'}</bdi>
           </dd>
+          {d.smetni && (
+            <>
+              <dt>{t('smetni.client')}</dt>
+              <dd>
+                {cu.smetniClientId ? <bdi>{cu.smetniClientId}</bdi> : t('smetni.none')}
+                {may('issue_invoices') && (
+                  <>
+                    {' '}
+                    <Button size="sm" onClick={() => (setSmetniId(cu.smetniClientId ?? ''), setLinking(true))}>
+                      {t('smetni.link')}
+                    </Button>
+                  </>
+                )}
+              </dd>
+            </>
+          )}
           {(d.contacts ?? [])
             .filter((p) => !(p.name === cu.contactName && p.role === 'Main contact'))
             .map((p) => (
@@ -384,6 +407,24 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
         <TextField label={t('fields.phone')} type="tel" value={c.phone} onChange={(e) => setC({ ...c, phone: e.target.value })} />
         <TextField label={tc('email')} type="email" value={c.email} onChange={(e) => setC({ ...c, email: e.target.value })} error={addContact.fields.email} />
         <ActionError action={addContact} />
+      </Sheet>
+      <Sheet
+        open={linking}
+        onClose={() => setLinking(false)}
+        title={t('smetni.linkTitle')}
+        dirty={smetniId.trim() !== (cu.smetniClientId ?? '')}
+        footer={
+          <>
+            <Button onClick={() => setLinking(false)}>{tc('cancel')}</Button>
+            <Button variant="primary" busy={linkSmetni.busy} onClick={() => linkSmetni.mutate(undefined)}>
+              {tc('save')}
+            </Button>
+          </>
+        }
+      >
+        <p className="body-sm subtle">{t('smetni.linkHelp')}</p>
+        <TextField label={t('smetni.clientId')} value={smetniId} onChange={(e) => setSmetniId(e.target.value)} error={linkSmetni.fields.smetniClientId} />
+        <ActionError action={linkSmetni} />
       </Sheet>
     </>
   );

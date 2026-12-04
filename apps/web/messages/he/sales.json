@@ -465,5 +465,18 @@
     "send_to_warehouse": {
       "cta": "שליחה למחסן"
     }
+  },
+  "smetni": {
+    "issuedThere": "החשבונית מונפקת ב-Smetni, שנותנת לה את המספר.",
+    "created": "Smetni הנפיקה את חשבונית {number}. לחצו שוב על הנפקת חשבונית מס כדי לסיים כאן.",
+    "unknown": "Smetni לא ענתה. לחצו שוב על הנפקת חשבונית מס: לא תיווצר חשבונית שנייה.",
+    "failed": "Smetni לא קיבלה את החשבונית. תקנו את מה שמצוין והנפיקו שוב.",
+    "needsCheck": "קודם בדקו את החשבונית הזו ב-Smetni.",
+    "newKey": "שליחה כחשבונית חדשה",
+    "newKeyDone": "ההנפקה הבאה תיצור חשבונית חדשה ב-Smetni",
+    "enterByHand": "יש להזין אותה ב-Smetni ידנית",
+    "entered": "הוזן ב-Smetni",
+    "enteredDone": "סומן כהוזן ב-Smetni",
+    "inSmetni": "ב-Smetni"
   }
 }

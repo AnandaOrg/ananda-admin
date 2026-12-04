@@ -24,6 +24,7 @@ import { AppModule } from '../app.module';
 import { DB, type Db } from './db.module';
 import * as s from './schema';
 import { OrdersService } from '../orders/orders.service';
+import { AccountingService } from '../accounting/accounting.service';
 import { ApprovalsService } from '../approvals/approvals.service';
 import { SettingsService } from '../core/settings.service';
 import { NumberingService } from '../core/numbering.service';
@@ -43,6 +44,8 @@ const days = (n: number) => new Date(Date.now() - n * 86_400_000);
 async function main() {
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
   const db = app.get<Db>(DB);
+  // Demo data never reaches Smetni, even when SMETNI_API_KEY is set (e.g. on Preview).
+  app.get(AccountingService).disable();
   const orders = app.get(OrdersService);
   const approvals = app.get(ApprovalsService);
   const settings = app.get(SettingsService);

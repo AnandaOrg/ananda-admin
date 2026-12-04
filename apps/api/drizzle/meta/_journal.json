@@ -50,6 +50,13 @@
       "when": 1796327268018,
       "tag": "0006_admin_qa_round_2",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796330467415,
+      "tag": "0007_smetni",
+      "breakpoints": true
     }
   ]
 }

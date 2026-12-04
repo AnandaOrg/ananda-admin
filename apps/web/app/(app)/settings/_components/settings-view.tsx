@@ -40,6 +40,8 @@ interface SettingsData {
     footer: string;
     prefixes: { order: string; invoice: string; credit_note: string };
     nextInvoice: number;
+    /** 'smetni': invoices are issued and numbered in Smetni, so ANANDA's next number does not apply. */
+    invoiceNumbering?: 'smetni' | 'ananda';
   };
   security: { desktopSessionHours: number; phoneSessionDays: number; twoStep: TwoStepPolicy; signOut: SignOut };
   nextNumbers: Record<string, string>;
@@ -207,7 +209,7 @@ function cardRows(k: CardKey, d: SettingsData, t: T): [string, string][] {
       [t('settings.cards.docs.proformaLanguage'), t(`settings.lang.${d.documents.proformaLanguage}`)],
       [t('settings.cards.docs.validFor'), t('settings.days', { n: d.documents.proformaValidityDays })],
       [t('settings.cards.docs.numbering'), `${d.documents.prefixes.order}…, ${d.documents.prefixes.invoice}…, ${d.documents.prefixes.credit_note}…`],
-      [t('settings.cards.docs.nextInvoice'), d.nextNumbers.invoice],
+      [t('settings.cards.docs.nextInvoice'), d.documents.invoiceNumbering === 'smetni' ? t('settings.cards.docs.bySmetni') : d.nextNumbers.invoice],
       [t('settings.cards.docs.logo'), d.documents.logo ? t('settings.cards.docs.logoSet') : t('settings.cards.docs.logoNone')],
     ];
   if (k === 'mail')
@@ -434,7 +436,7 @@ function CardSheet({ card, data, editable, onClose }: { card: CardKey; data: Set
         <TextField label={t('settings.cardPanel.orderPrefix')} value={p.order} onChange={setP('order')} disabled={!editable} error={f['value.prefixes.order']} />
         <TextField label={t('settings.cardPanel.invoicePrefix')} value={p.invoice} onChange={setP('invoice')} disabled={!editable} error={f['value.prefixes.invoice']} />
         <TextField label={t('settings.cardPanel.creditPrefix')} value={p.credit_note} onChange={setP('credit_note')} disabled={!editable} error={f['value.prefixes.credit_note']} />
-        {text('nextInvoice', t('settings.cardPanel.nextInvoice'))}
+        {data.documents.invoiceNumbering === 'smetni' ? <p className="body-sm subtle">{t('settings.cardPanel.nextInvoiceSmetni')}</p> : text('nextInvoice', t('settings.cardPanel.nextInvoice'))}
         <LogoField logo={data.documents.logo} editable={editable} />
         {text('footer', t('settings.cardPanel.footer'))}
         <span className="overline">{t('settings.cardPanel.companyTitle')}</span>

@@ -481,6 +481,22 @@
       "title": "Отново чака: {label}",
       "body": "Администраторът върна решението. Ще получите отговор скоро."
     },
+    "smetni_invoice_stuck": {
+      "title": "Фактурата за {order} още не е в Smetni",
+      "body": "{state, select, unknown {Smetni не отговори. Издайте я отново: няма да бъде създадена два пъти.} needs_check {Проверете я в Smetni, после я изпратете като нова фактура.} created {Smetni я има. Издайте я отново, за да приключите.} other {Smetni не я прие. Отворете поръчката, за да видите защо.}}"
+    },
+    "smetni_manual": {
+      "title": "Въведете кредитно известие {doc} в Smetni",
+      "body": "{order} · Smetni още не приема кредитни известия от ANANDA."
+    },
+    "smetni_client_replaced": {
+      "title": "{customer} има нов клиент в Smetni",
+      "body": "Данните за фактуриране се промениха, затова фактурите вече отиват към нов клиент в Smetni. Архивирайте стария там."
+    },
+    "smetni_total_mismatch": {
+      "title": "Фактура {doc} се различава в Smetni",
+      "body": "{order}: Smetni {smetni}, ANANDA {our}"
+    },
     "docs": {
       "purchase_order": "Поръчка от клиента",
       "signed_order": "Подписана поръчка или договор",

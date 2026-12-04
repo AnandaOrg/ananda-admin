@@ -21,6 +21,7 @@ import { BrokersModule } from './brokers/brokers.module';
 import { EventsModule } from './events/events.module';
 import { MoneyModule } from './money/money.module';
 import { AdminModule } from './admin/admin.module';
+import { AccountingModule } from './accounting/accounting.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { AdminModule } from './admin/admin.module';
     ...(process.env.VERCEL ? [] : [ScheduleModule.forRoot()]),
     DbModule,
     CoreModule,
+    AccountingModule,
     AuthModule,
     SystemModule,
     HomeModule,

@@ -38,6 +38,10 @@
     {
       "path": "/api/cron/late",
       "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/accounting",
+      "schedule": "0 8 * * *"
     }
   ]
 }

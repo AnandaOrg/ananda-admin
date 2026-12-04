@@ -49,6 +49,7 @@ import { NewSaleSheet } from '../NewSaleSheet';
 import { OrderActionSheet, type ActionKey } from './OrderActions';
 import { DocPanel, type DocItem } from './DocPanel';
 import { UploadSheet } from './UploadSheet';
+import { SmetniCreditNote, SmetniInvoiceNote, type OrderSmetni } from './SmetniState';
 import { ReviewPanel } from '../../home/ReviewPanel';
 import { useDecision } from '../../home/useDecision';
 import { AskSupplierFor } from '../../purchasing/[id]/PurchaseSheets';
@@ -139,6 +140,8 @@ export interface OrderDetail {
   cancelNote: string | null;
   paper: { company: Record<string, string>; bank: { bank: string; iban: string }; brand?: { logo?: string | null; footer?: string | null }; language?: string };
   actions: string[];
+  /** Smetni (accounting): the invoice send and credit notes. Admins and Finance only. */
+  smetni?: OrderSmetni | null;
 }
 
 const METHOD_SUB: Record<string, string> = { bank_transfer: 'methodBank', cash: 'methodCash', card: 'methodCard', other: 'methodOther' };
@@ -360,10 +363,11 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
           </div>
         ) : can('issue_invoice') ? (
           <div className="act">
-            <Button variant="primary" icon={FileText} block busy={invoice.isPending} onClick={() => invoice.mutate(undefined)}>
+            <Button variant="primary" icon={FileText} block busy={invoice.isPending} onClick={() => invoice.mutate(undefined, { onSettled: () => void q.refetch() })}>
               {t('flow.issue')}
             </Button>
             <ActionError action={invoice} />
+            <SmetniInvoiceNote orderId={o.id} smetni={d.smetni ?? null} canIssue={may('issue_invoices')} />
           </div>
         ) : undefined,
     },
@@ -498,6 +502,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
               <span className="grow">
                 <span className="t">{it.title}</span>
                 <span className="sub">{it.sub}</span>
+                {it.kind === 'doc' && it.doc.type === 'credit_note' && <SmetniCreditNote documentId={it.doc.id} smetni={d.smetni ?? null} canIssue={may('issue_invoices')} />}
               </span>
               <span className="row">
                 <button type="button" className="an-iconbtn" aria-label={t('docs.open', { name: it.title })} onClick={() => setDoc(it)}>

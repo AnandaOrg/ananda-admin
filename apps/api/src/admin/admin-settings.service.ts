@@ -10,6 +10,7 @@ import { SETTING_DEFAULTS, SettingsService, type SettingKey, type SettingsShape 
 import { FilesService } from '../core/files.service';
 import { NotifyService } from '../core/notify.service';
 import { verifyTotp } from '../core/crypto';
+import { AccountingService } from '../accounting/accounting.service';
 import type { AuthContext } from '../common/context';
 import { ruleSchemas, settingSchemas, type EditableSettingKey, type RuleKey } from './admin.schemas';
 
@@ -83,6 +84,7 @@ export class AdminSettingsService {
     private readonly audit: AuditService,
     private readonly files: FilesService,
     private readonly notify: NotifyService,
+    private readonly accounting: AccountingService,
   ) {}
 
   async get() {
@@ -115,6 +117,8 @@ export class AdminSettingsService {
         footer: docs.footer ?? this.defaultFooter(all.company),
         prefixes,
         nextInvoice: await this.numbering.peekNumber(this.db, 'invoice'),
+        // 'smetni': invoices are issued and numbered in Smetni (SMETNI_API_KEY is set); the next number is not ours.
+        invoiceNumbering: this.accounting.enabled ? ('smetni' as const) : ('ananda' as const),
       },
       security: { ...all.security, signOut: signOutOf(all.security), twoStep: await this.twoStepPolicy() },
       nextNumbers,
@@ -232,7 +236,9 @@ export class AdminSettingsService {
         await this.checkCode(auth, code);
       }
       const currentNext = await this.numbering.peekNumber(this.db, 'invoice');
-      if (v.nextInvoice < currentNext) throw new BadRequestException({ message: 'Check the highlighted fields', fields: { 'value.nextInvoice': `Invoices up to ${currentNext - 1} are issued. Use ${currentNext} or more.` } });
+      // Smetni numbers the invoices: ANANDA's own counter is not used, so it is left as it is.
+      const ownNumbering = !this.accounting.enabled;
+      if (ownNumbering && v.nextInvoice < currentNext) throw new BadRequestException({ message: 'Check the highlighted fields', fields: { 'value.nextInvoice': `Invoices up to ${currentNext - 1} are issued. Use ${currentNext} or more.` } });
       return this.db.transaction(async (tx) => {
         let changed = false;
         if (validityChanged) changed = (await this.writeRule(auth, tx, 'proformaValidityDays', v.proformaValidityDays)) || changed;
@@ -241,7 +247,7 @@ export class AdminSettingsService {
         changed = (await this.writeSetting(auth, tx, 'documents', { ...nextDocs, proformaValidityDays: docs.proformaValidityDays } as Record<string, unknown>)) || changed;
         changed = (await this.writeSetting(auth, tx, 'company', v.company as Record<string, unknown>)) || changed;
         const lockedNext = await this.numbering.peekNumber(tx, 'invoice');
-        if (v.nextInvoice > lockedNext) {
+        if (ownNumbering && v.nextInvoice > lockedNext) {
           await this.numbering.setNext(tx, 'invoice', v.nextInvoice);
           await this.audit.log(auth, { category: 'documents', action: 'numbering_changed', recordType: 'setting', recordId: 'documents', recordLabel: 'invoice', changes: { nextInvoice: { from: lockedNext, to: v.nextInvoice } } }, tx);
           changed = true;

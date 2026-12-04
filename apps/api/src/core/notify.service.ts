@@ -82,6 +82,11 @@ export const NOTIFY_DATA = {
   /** reason: a code, why: its English words, message: the Admin's own words ('' none) */
   declined: { label: S, kind: S, reason: S, why: T, message: T, hasMessage: YN },
   waiting_again: { label: S },
+  // Smetni (accounting), to Finance and the Admins.
+  smetni_invoice_stuck: { order: S, state: S },
+  smetni_manual: { doc: S, order: S },
+  smetni_client_replaced: { customer: S },
+  smetni_total_mismatch: { order: S, doc: S, smetniCents: N, ourCents: N },
 } as const satisfies Record<string, Record<string, keyof FieldTypes>>;
 
 export type NotifyKind = keyof typeof NOTIFY_DATA;
@@ -203,6 +208,24 @@ export const NOTIFY_KINDS: { [K in NotifyKind]: { title: (d: NotifyData[K]) => s
   declined: { title: (d) => `Declined: ${d.label}`, body: (d) => [d.why, d.message].filter(Boolean).join(' · ') },
   /** Broker: the Admin took a decision back. data: label */
   waiting_again: { title: (d) => `Waiting again: ${d.label}`, body: () => 'The Admin took the decision back. You will hear again soon.' },
+  /** Finance, Admins: an order's invoice did not reach Smetni (daily). data: order, state (failed | unknown | needs_check | created) */
+  smetni_invoice_stuck: {
+    title: (d) => `Invoice for ${d.order} is not in Smetni yet`,
+    body: (d) =>
+      d.state === 'unknown'
+        ? 'Smetni did not answer. Issue it again: it will not be made twice.'
+        : d.state === 'needs_check'
+          ? 'Check it in Smetni, then send it as a new invoice.'
+          : d.state === 'created'
+            ? 'Smetni has it. Issue it again to finish.'
+            : 'Smetni did not accept it. Open the order to see why.',
+  },
+  /** Finance, Admins: a credit note to enter in Smetni by hand. data: doc (credit note number), order */
+  smetni_manual: { title: (d) => `Enter credit note ${d.doc} in Smetni`, body: (d) => `${d.order} · Smetni can't receive credit notes from ANANDA yet.` },
+  /** Finance, Admins: the customer's invoice details changed, so a new Smetni client was made. data: customer */
+  smetni_client_replaced: { title: (d) => `${d.customer} has a new client in Smetni`, body: () => 'Its invoice details changed, so its invoices now go to a new Smetni client. Archive the old one there.' },
+  /** Finance, Admins: Smetni's invoice total differs from ANANDA's (rounding). data: order, doc, smetniCents, ourCents */
+  smetni_total_mismatch: { title: (d) => `Invoice ${d.doc} differs in Smetni`, body: (d) => `${d.order}: Smetni ${eur(d.smetniCents)}, ANANDA ${eur(d.ourCents)}` },
 };
 
 const plural = (n: string | number, word: string) => `${n} ${word}${Number(n) === 1 ? '' : 's'}`;

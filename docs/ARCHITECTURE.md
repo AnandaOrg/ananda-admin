@@ -52,7 +52,15 @@ royi@ (System admin), maya@ (Admin), finance@, warehouse@, ivan@ / petya@ / dimi
 - **Stock** changes only through `StockService.move()` (ledger in `stock_movements`; event stock uses `eventId`).
 - **Documents**: issued documents are frozen snapshots in `documents.data`; corrections create a new
   document. Uploads: `FileInterceptor('file')` + `FilesService.save()` + a `documents` row (`type: 'upload'`).
-- **Numbers**: `NumberingService.next(tx, key)` inside the transaction (gapless).
+- **Numbers**: `NumberingService.next(tx, key)` inside the transaction (gapless). With Smetni connected, invoices
+  take Smetni's number instead (see Accounting).
+- **Accounting (Smetni)** lives in `accounting/`: `smetni.client.ts` (HTTP, returns ok / rejected / unknown, never
+  throws), `smetni.mapping.ts` (customer and invoice shapes), `AccountingService` (claims, client creation, invoice
+  push, credit notes marked for entry by hand). Never call Smetni inside `db.transaction`: claim the record in one
+  transaction (`accounting_sync`, one row per customer / invoice / credit note, unique per record), call Smetni, record
+  the result in another. Invoice sends carry the row's idempotency key, so repeating a send is safe. References live
+  on the rows: `customers.smetni_client_id`, `documents.smetni_document_id` (the document's number is Smetni's).
+  `AccountingService.enabled` is false without `SMETNI_API_KEY`; code paths must behave exactly as before then.
 - Run the seed through the compiled app (`pnpm db:seed`) because Nest DI needs decorator metadata.
 
 ## Web conventions

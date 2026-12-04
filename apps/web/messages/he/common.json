@@ -481,6 +481,22 @@
       "title": "ממתין שוב: {label}",
       "body": "המנהל ביטל את ההחלטה. תקבלו תשובה בקרוב."
     },
+    "smetni_invoice_stuck": {
+      "title": "החשבונית של {order} עדיין לא ב-Smetni",
+      "body": "{state, select, unknown {Smetni לא ענתה. הנפיקו אותה שוב: היא לא תיווצר פעמיים.} needs_check {בדקו אותה ב-Smetni ואז שלחו אותה כחשבונית חדשה.} created {היא כבר ב-Smetni. הנפיקו אותה שוב כדי לסיים.} other {Smetni לא קיבלה אותה. פתחו את ההזמנה כדי לראות למה.}}"
+    },
+    "smetni_manual": {
+      "title": "הזינו את הודעת הזיכוי {doc} ב-Smetni",
+      "body": "{order} · Smetni עדיין לא מקבלת הודעות זיכוי מ-ANANDA."
+    },
+    "smetni_client_replaced": {
+      "title": "ל-{customer} יש לקוח חדש ב-Smetni",
+      "body": "פרטי החשבונית השתנו, ולכן החשבוניות נשלחות עכשיו ללקוח חדש ב-Smetni. העבירו את הישן לארכיון שם."
+    },
+    "smetni_total_mismatch": {
+      "title": "חשבונית {doc} שונה ב-Smetni",
+      "body": "{order}: Smetni {smetni}, ANANDA {our}"
+    },
     "docs": {
       "purchase_order": "הזמנת הרכש של הלקוח",
       "signed_order": "הזמנה או הסכם חתומים",

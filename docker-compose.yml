@@ -47,6 +47,11 @@ services:
       DEV_TWO_STEP_CODE: "000000"
       ALLOW_DEV_TWO_STEP_CODE: "true"
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Smetni (accounting): empty = off. Use the development key and URL locally.
+      SMETNI_API_KEY: ${SMETNI_API_KEY:-}
+      SMETNI_API_URL: ${SMETNI_API_URL:-}
+      SMETNI_SERIES_ID: ${SMETNI_SERIES_ID:-}
+      SMETNI_BANK_ACCOUNT_ID: ${SMETNI_BANK_ACCOUNT_ID:-}
     ports:
       - "4010:4010"
     volumes:

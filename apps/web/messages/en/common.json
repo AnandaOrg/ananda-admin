@@ -481,6 +481,22 @@
       "title": "Waiting again: {label}",
       "body": "The Admin took the decision back. You will hear again soon."
     },
+    "smetni_invoice_stuck": {
+      "title": "Invoice for {order} is not in Smetni yet",
+      "body": "{state, select, unknown {Smetni did not answer. Issue it again: it will not be made twice.} needs_check {Check it in Smetni, then send it as a new invoice.} created {Smetni has it. Issue it again to finish.} other {Smetni did not accept it. Open the order to see why.}}"
+    },
+    "smetni_manual": {
+      "title": "Enter credit note {doc} in Smetni",
+      "body": "{order} · Smetni can't receive credit notes from ANANDA yet."
+    },
+    "smetni_client_replaced": {
+      "title": "{customer} has a new client in Smetni",
+      "body": "Its invoice details changed, so its invoices now go to a new Smetni client. Archive the old one there."
+    },
+    "smetni_total_mismatch": {
+      "title": "Invoice {doc} differs in Smetni",
+      "body": "{order}: Smetni {smetni}, ANANDA {our}"
+    },
     "docs": {
       "purchase_order": "Customer's purchase order",
       "signed_order": "Signed order or agreement",

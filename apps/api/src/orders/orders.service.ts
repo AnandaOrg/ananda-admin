@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import {
   FLAVOURS,
@@ -49,6 +49,11 @@ import { orderScope } from '../core/scope';
 import { can, type AuthContext } from '../common/context';
 import { DocumentsService } from '../documents/documents.service';
 import { CustomersService } from '../customers/customers.service';
+import { AccountingService, type SmetniInvoiceRef } from '../accounting/accounting.service';
+import { invoiceInput } from '../accounting/smetni.mapping';
+
+/** VAT on every customer document (the documents compute it as 20% of the net). */
+const VAT_RATE_PERCENT = 20;
 
 type OrderRow = typeof orders.$inferSelect;
 type LineRow = typeof orderLines.$inferSelect;
@@ -82,6 +87,7 @@ export class OrdersService {
     private readonly files: FilesService,
     private readonly docs: DocumentsService,
     private readonly customersVat: CustomersService,
+    private readonly accounting: AccountingService,
   ) {}
 
   // ---------- Reading ----------
@@ -285,6 +291,8 @@ export class OrdersService {
       // Company and bank for the payment and warehouse papers (same layout as the proforma).
       paper: { company: { name: company.legalName || company.name, vatNumber: company.vatNumber, address: [company.address, company.city].filter(Boolean).join(', ') }, bank: { bank: bank.bank, iban: bank.iban }, brand: (await this.docs.brand()).app, language: await this.docs.languageFor(customer?.proformaLanguage ?? 'en') },
       actions: this.actionsFor(auth, order, approvals.some((a) => a.status === 'pending')),
+      // Smetni (accounting): where the invoice and credit notes stand. Admins and Finance only.
+      smetni: auth.perms.scope === 'all' ? await this.accounting.forOrder(id, docs.filter((x) => x.type === 'credit_note').map((x) => x.id)) : null,
     };
   }
 
@@ -715,43 +723,118 @@ export class OrdersService {
   // ---------- Invoice and credit note ----------
 
   async issueInvoice(auth: AuthContext, id: string) {
+    if (this.accounting.enabled) return this.issueInvoiceInSmetni(auth, id);
     const r = await this.db.transaction(async (tx) => {
       const { order, lines } = await this.load(auth, id, tx, true);
-      if (order.status !== 'delivered' && order.status !== 'delivered_part') throw new ConflictException({ message: 'Invoices are issued once the order is delivered' });
-      if (order.status === 'delivered_part' && !order.partDeliveryOutcome) throw new ConflictException({ message: 'Decide between a credit note and re-delivery first' });
-      const after = order.paymentTerms === 'after_delivery_30';
-      if (!after && order.paidCents < order.totalCents - order.creditedCents) throw new ConflictException({ message: 'Only fully paid orders can be invoiced' });
-      // 30 days after delivery: the invoice is what the customer pays, due 30 days after the delivery.
-      const invoiceDue = after && order.paidCents < order.totalCents - order.creditedCents ? isoDate(addDays(order.deliveredAt ?? new Date(), 30)) : null;
+      this.assertInvoiceable(order);
       const number = await this.numbering.next(tx, 'invoice');
-      const [proforma] = await tx.select({ number: documents.number }).from(documents).where(and(eq(documents.orderId, id), eq(documents.type, 'proforma'), sql`${documents.supersededById} is null`)).orderBy(desc(documents.createdAt)).limit(1);
-      const [lastPay] = await tx.select().from(payments).where(eq(payments.orderId, id)).orderBy(desc(payments.receivedOn)).limit(1);
-      const data = await this.docs.customerDocData(tx, id, number, lines, {
-        references: proforma?.number ?? null,
-        paidCents: order.paidCents,
-        paidOn: lastPay?.receivedOn ?? null,
-        paidMethod: lastPay?.method ?? null,
-        deliveredOn: order.deliveredAt ? isoDate(order.deliveredAt) : null,
-        paymentTerms: order.paymentTerms,
-        dueOn: invoiceDue,
-      });
-      const [doc] = await tx
-        .insert(documents)
-        .values({ type: 'invoice', number, orderId: id, customerId: order.customerId, language: data.language, data: data as never, totalCents: data.totalCents, createdById: auth.user.id })
-        .returning();
-      await tx.update(orders).set({ status: 'invoiced', invoicedAt: new Date(), ...(invoiceDue ? { paymentDueOn: invoiceDue } : {}) }).where(eq(orders.id, id));
-      await this.audit.log(auth, { category: 'documents', action: 'invoice_issued', recordType: 'order', recordId: id, recordLabel: order.number, money: true, meta: { invoice: number, documentId: doc.id, totalCents: data.totalCents } }, tx);
-      // Part delivery settled by credit note: credit the cartons that came back (already returned to stock).
-      let credit: Awaited<ReturnType<OrdersService['writeCreditNote']>> | null = null;
-      if (order.status === 'delivered_part' && order.partDeliveryOutcome === 'credit_note') {
-        const cartons = Object.fromEntries(lines.map((l) => [l.flavour, l.cartons - (l.deliveredCartons ?? 0)])) as CartonsByFlavour;
-        if (Object.values(cartons).some((c) => (c ?? 0) > 0)) credit = await this.writeCreditNote(tx, auth, order, lines, { id: doc.id, number }, { reason: 'returned', cartons, note: 'Part delivery' }, false);
-      }
-      return { order, data, number, credit };
+      return this.recordInvoice(tx, auth, order, lines, number, null);
     });
-    await this.emailInvoice(r.order, r.data, r.number);
-    if (r.credit) await this.emailCredit(r.order, r.credit.data, r.credit.number);
+    await this.afterInvoice(auth, r);
     return { ok: true, invoice: r.number };
+  }
+
+  /**
+   * With Smetni connected the invoice is issued in Smetni, which gives it its (legal) number:
+   * 1. claim the order's invoice (one send at a time), 2. make sure the customer is a Smetni client and issue
+   * the invoice there, outside any transaction, 3. record it in ANANDA under Smetni's number.
+   * A send that fails or gets no answer can be repeated with Issue invoice: the same idempotency key makes
+   * Smetni return the invoice it already made instead of a second one.
+   */
+  private async issueInvoiceInSmetni(auth: AuthContext, id: string) {
+    const { order, lines, sync } = await this.db.transaction(async (tx) => {
+      const { order, lines } = await this.load(auth, id, tx, true);
+      this.assertInvoiceable(order);
+      if (!order.customerId) throw new ConflictException({ message: 'This order has no customer to invoice' });
+      return { order, lines, sync: await this.accounting.claimInvoice(tx, order.id, order.number, auth.user.id) };
+    });
+    let ref: SmetniInvoiceRef;
+    try {
+      const clientId = sync.status === 'created' ? '' : await this.accounting.ensureClient(auth, order.customerId!);
+      const [customer] = await this.db.select({ proformaLanguage: customers.proformaLanguage }).from(customers).where(eq(customers.id, order.customerId!));
+      const language = await this.docs.languageFor(customer?.proformaLanguage ?? 'bg');
+      ref = await this.accounting.pushInvoice(sync, (bankAccountId) =>
+        invoiceInput({
+          clientId,
+          seriesId: this.accounting.seriesId,
+          bankAccountId,
+          issueDate: isoDate(),
+          taxEventDate: order.deliveredAt ? isoDate(order.deliveredAt) : null,
+          dueOn: this.invoiceDueOf(order),
+          language,
+          orderNumber: order.number,
+          vatRate: VAT_RATE_PERCENT,
+          lines: lines.map((l) => ({ flavour: l.flavour, units: l.units, unitPriceCents: l.unitPriceCents })),
+        }),
+      );
+    } catch (e) {
+      await this.accounting.releaseInvoice(sync.id, e);
+      throw e;
+    }
+    const r = await this.db.transaction(async (tx) => {
+      const { order: now, lines: nowLines } = await this.load(auth, id, tx, true);
+      if (now.status !== 'delivered' && now.status !== 'delivered_part') {
+        throw new ConflictException({ message: `Smetni issued invoice ${ref.number}, but the order changed meanwhile. Open the order again and check it.` });
+      }
+      return this.recordInvoice(tx, auth, now, nowLines, ref.number, ref);
+    });
+    await this.afterInvoice(auth, r);
+    return { ok: true, invoice: r.number };
+  }
+
+  private assertInvoiceable(order: OrderRow) {
+    if (order.status !== 'delivered' && order.status !== 'delivered_part') throw new ConflictException({ message: 'Invoices are issued once the order is delivered' });
+    if (order.status === 'delivered_part' && !order.partDeliveryOutcome) throw new ConflictException({ message: 'Decide between a credit note and re-delivery first' });
+    const after = order.paymentTerms === 'after_delivery_30';
+    if (!after && order.paidCents < order.totalCents - order.creditedCents) throw new ConflictException({ message: 'Only fully paid orders can be invoiced' });
+  }
+
+  /** 30 days after delivery: the invoice is what the customer pays, due 30 days after the delivery. */
+  private invoiceDueOf(order: OrderRow): string | null {
+    const after = order.paymentTerms === 'after_delivery_30';
+    return after && order.paidCents < order.totalCents - order.creditedCents ? isoDate(addDays(order.deliveredAt ?? new Date(), 30)) : null;
+  }
+
+  /** The invoice document under its number (ANANDA's, or Smetni's when issued there), the order invoiced, and a part-delivery credit. */
+  private async recordInvoice(tx: Tx, auth: AuthContext, order: OrderRow, lines: LineRow[], number: string, smetni: SmetniInvoiceRef | null) {
+    const id = order.id;
+    const invoiceDue = this.invoiceDueOf(order);
+    const [proforma] = await tx.select({ number: documents.number }).from(documents).where(and(eq(documents.orderId, id), eq(documents.type, 'proforma'), sql`${documents.supersededById} is null`)).orderBy(desc(documents.createdAt)).limit(1);
+    const [lastPay] = await tx.select().from(payments).where(eq(payments.orderId, id)).orderBy(desc(payments.receivedOn)).limit(1);
+    const data = await this.docs.customerDocData(tx, id, number, lines, {
+      references: proforma?.number ?? null,
+      paidCents: order.paidCents,
+      paidOn: lastPay?.receivedOn ?? null,
+      paidMethod: lastPay?.method ?? null,
+      deliveredOn: order.deliveredAt ? isoDate(order.deliveredAt) : null,
+      paymentTerms: order.paymentTerms,
+      dueOn: invoiceDue,
+    });
+    const ourTotalCents = data.totalCents;
+    // Smetni's invoice is the legal one: the copy ANANDA prints and e-mails shows its totals.
+    if (smetni && smetni.totalCents !== null && smetni.netCents !== null && smetni.vatCents !== null) Object.assign(data, { netCents: smetni.netCents, vatCents: smetni.vatCents, totalCents: smetni.totalCents });
+    const [doc] = await tx
+      .insert(documents)
+      .values({ type: 'invoice', number, orderId: id, customerId: order.customerId, language: data.language, data: data as never, totalCents: data.totalCents, createdById: auth.user.id, smetniDocumentId: smetni?.documentId ?? null })
+      .returning();
+    await tx.update(orders).set({ status: 'invoiced', invoicedAt: new Date(), ...(invoiceDue ? { paymentDueOn: invoiceDue } : {}) }).where(eq(orders.id, id));
+    await this.audit.log(auth, { category: 'documents', action: 'invoice_issued', recordType: 'order', recordId: id, recordLabel: order.number, money: true, meta: { invoice: number, documentId: doc.id, totalCents: data.totalCents, ...(smetni ? { smetniDocumentId: smetni.documentId } : {}) } }, tx);
+    if (smetni) await this.accounting.invoiceRecorded(tx, smetni, order, ourTotalCents);
+    // Part delivery settled by credit note: credit the cartons that came back (already returned to stock).
+    let credit: Awaited<ReturnType<OrdersService['writeCreditNote']>> | null = null;
+    if (order.status === 'delivered_part' && order.partDeliveryOutcome === 'credit_note') {
+      const cartons = Object.fromEntries(lines.map((l) => [l.flavour, l.cartons - (l.deliveredCartons ?? 0)])) as CartonsByFlavour;
+      if (Object.values(cartons).some((c) => (c ?? 0) > 0)) credit = await this.writeCreditNote(tx, auth, order, lines, { id: doc.id, number }, { reason: 'returned', cartons, note: 'Part delivery' }, false);
+    }
+    return { order, data, number, credit };
+  }
+
+  private async afterInvoice(auth: AuthContext, r: Awaited<ReturnType<OrdersService['recordInvoice']>>) {
+    await this.emailInvoice(r.order, r.data, r.number);
+    if (r.credit) {
+      await this.emailCredit(r.order, r.credit.data, r.credit.number);
+      if (this.accounting.enabled) await this.accounting.creditNoteIssued(auth, { id: r.credit.documentId, number: r.credit.number }, r.order);
+    }
   }
 
   /** Home › Delivered, no invoice › "Issue all N paid ones". */
@@ -761,8 +844,18 @@ export class OrdersService {
       .from(orders)
       .where(and(eq(orders.status, 'delivered'), sql`${orders.paidCents} >= ${orders.totalCents} - ${orders.creditedCents}`, orderScope(auth)));
     const issued: string[] = [];
-    for (const r of rows) issued.push((await this.issueInvoice(auth, r.id)).invoice);
-    return { issued };
+    const failed: { orderId: string; message: string }[] = [];
+    for (const r of rows) {
+      try {
+        issued.push((await this.issueInvoice(auth, r.id)).invoice);
+      } catch (e) {
+        // Without Smetni a failure is a bug: stop as before. With Smetni one refused order must not hold up the rest.
+        if (!this.accounting.enabled) throw e;
+        const res = e instanceof HttpException ? (e.getResponse() as { message?: string }) : null;
+        failed.push({ orderId: r.id, message: res?.message ?? 'Not sent to Smetni' });
+      }
+    }
+    return { issued, failed };
   }
 
   private async emailInvoice(order: OrderRow, data: Awaited<ReturnType<DocumentsService['customerDocData']>>, number: string) {
@@ -780,10 +873,12 @@ export class OrdersService {
   }
 
   private async emailCredit(order: OrderRow, data: Awaited<ReturnType<DocumentsService['customerDocData']>>, number: string) {
+    // With Smetni the accountant enters credit notes there by hand, so they get a copy.
+    const accounting = this.accounting.enabled ? (await this.settings.get('email')).accounting : '';
     await this.mail.send({
       kind: 'credit_note',
       to: [data.customer.invoiceEmail],
-      cc: [await this.emailOf(order.brokerId)],
+      cc: [await this.emailOf(order.brokerId), ...(accounting ? [accounting] : [])],
       subject: subjectFor(data.language, 'credit_note', number),
       body: invoiceBody(data, 'credit_note'),
       recordType: 'order',
@@ -837,7 +932,7 @@ export class OrdersService {
       await tx.insert(commissionEntries).values({ brokerId: order.brokerId, orderId: order.id, units: -units, amountCents: -(data.commissionCents ?? 0), status: 'ready', readyAt: new Date(), note: `Credit note ${number}` });
     }
     await this.audit.log(auth, { category: 'documents', action: 'credit_note_issued', recordType: 'order', recordId: order.id, recordLabel: order.number, money: true, changes: { creditedCents: { from: order.creditedCents, to: order.creditedCents + data.totalCents } }, meta: { creditNote: number, documentId: doc.id, reason: input.reason } }, tx);
-    return { number, data };
+    return { number, data, documentId: doc.id };
   }
 
   async creditNote(auth: AuthContext, id: string, input: { reason: string; cartons: CartonsByFlavour; note?: string; amountCents?: number }) {
@@ -852,6 +947,7 @@ export class OrdersService {
       return { ...out, order };
     });
     await this.emailCredit(r.order, r.data, r.number);
+    if (this.accounting.enabled) await this.accounting.creditNoteIssued(auth, { id: r.documentId, number: r.number }, r.order);
     return { ok: true, creditNote: r.number };
   }
 
@@ -875,7 +971,7 @@ export class OrdersService {
       .returning();
     await tx.update(orders).set({ creditedCents: order.creditedCents + amountCents }).where(eq(orders.id, order.id));
     await this.audit.log(auth, { category: 'documents', action: 'credit_note_issued', recordType: 'order', recordId: order.id, recordLabel: order.number, money: true, changes: { creditedCents: { from: order.creditedCents, to: order.creditedCents + amountCents } }, meta: { creditNote: number, documentId: doc.id, reason: 'price_error' } }, tx);
-    return { number, data };
+    return { number, data, documentId: doc.id };
   }
 
   // ---------- Correction and cancel ----------

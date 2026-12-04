@@ -440,7 +440,12 @@
       "purchase_received": "Received a purchase",
       "supplier_payment_recorded": "Recorded a supplier payment",
       "reminder_sent": "Sent a payment reminder",
-      "uploaded": "Uploaded a file"
+      "uploaded": "Uploaded a file",
+      "smetni_client_created": "Added a client in Smetni",
+      "smetni_client_replaced": "Replaced the client in Smetni",
+      "smetni_client_linked": "Linked a Smetni client",
+      "smetni_invoice_reset": "Sent the invoice to Smetni as new",
+      "smetni_credit_note_entered": "Entered a credit note in Smetni"
     },
     "kickerN": "{n, plural, one {# entry} other {# entries}} · {range} · newest first",
     "kickerEmpty": "Newest first",
@@ -569,7 +574,12 @@
       "part_delivered": "Marked {rec} as partly delivered",
       "special_price_undone": "Undid the special price on {rec}",
       "correction_undone": "Undid the correction on {rec}",
-      "broker_details_added": "Added broker details for {rec}"
+      "broker_details_added": "Added broker details for {rec}",
+      "smetni_client_created": "Added {rec} as a client in Smetni",
+      "smetni_client_replaced": "Made a new Smetni client for {rec}",
+      "smetni_client_linked": "Linked {rec} to a Smetni client",
+      "smetni_invoice_reset": "Set the invoice for {rec} to go to Smetni as new",
+      "smetni_credit_note_entered": "Entered credit note {rec} in Smetni"
     }
   },
   "settings": {
@@ -640,7 +650,8 @@
         "nextInvoice": "Next invoice",
         "logo": "Brand and logo",
         "logoSet": "Set",
-        "logoNone": "No logo"
+        "logoNone": "No logo",
+        "bySmetni": "Numbered by Smetni"
       },
       "mail": {
         "title": "E-mail",
@@ -724,7 +735,8 @@
         "mail": "The warehouse e-mail never includes prices.",
         "bank": "Changing the IBAN asks for your two-step code and tells the other Admins."
       },
-      "logged": "Every change is logged in the Audit log."
+      "logged": "Every change is logged in the Audit log.",
+      "nextInvoiceSmetni": "Invoices are issued in Smetni, which numbers them. Change the series there."
     },
     "fields": {
       "name": "Trading name",

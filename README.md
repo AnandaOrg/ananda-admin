@@ -87,7 +87,8 @@ first-party and the services need no bindings. What changes on Vercel:
 Environment variables (Project → Settings → Environment Variables): `DATABASE_URL` (added by the Neon
 integration), `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` (`true` for port 465), `SMTP_USER`, `SMTP_PASS`,
 `MAIL_FROM`, `CRON_SECRET` (a long random string), optional `ANTHROPIC_API_KEY`, optional
-`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and
+`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, optional `SMETNI_API_KEY` (with `SMETNI_API_URL` on Preview; see
+Accounting below), and
 `ENABLE_EXPERIMENTAL_COREPACK=1` so the build uses the pnpm version pinned in `package.json`. Do not set
 `DEV_TWO_STEP_CODE`, `ALLOW_DEV_TWO_STEP_CODE` or `COOKIE_SECURE` there. Blob credentials are added when
 a private Blob store is connected to the project.
@@ -111,6 +112,23 @@ realtime, documents) and the layout of each app.
 on drafted e-mails, using Claude Opus 5.5 with server-side refusal fallback).
 
 `apps/web`: `API_URL` (default `http://localhost:4010`) — the web app proxies `/api/*` to it.
+
+## Accounting (Smetni)
+
+Set `SMETNI_API_KEY` to issue invoices in Smetni. Without it ANANDA numbers its own invoices as before.
+
+- **Invoices** are issued in Smetni, which gives them their number; ANANDA stores the invoice under that number
+  and e-mails it as before. A send that fails or gets no answer can be repeated with "Issue commercial invoice": each
+  order's invoice has one idempotency key, so Smetni never makes a second invoice for it.
+- **Customers** become Smetni clients on their first invoice (they need a city, postcode and registered address).
+  Smetni's API cannot update a client, so when the name, VAT number or address change, the next invoice makes a new
+  client and Finance is told to archive the old one. A customer already in Smetni can be linked by its client ID
+  (customer card › Smetni client › Link).
+- **Credit notes** stay in ANANDA (Smetni's API makes invoices only): Finance is notified and the accounting e-mail
+  is copied; tick "Entered in Smetni" on the order once done.
+- Every day (`/api/cron/accounting`) Finance and the Admins hear about invoices that did not reach Smetni.
+- Variables: `SMETNI_API_KEY`, `SMETNI_API_URL` (default `https://api.smetni.ai/v1`; development
+  `https://api.dev.smetni.ai/v1`), optional `SMETNI_SERIES_ID` and `SMETNI_BANK_ACCOUNT_ID`. See `apps/api/.env.example`.
 
 ## Client decisions (22 Nov 2026)
 

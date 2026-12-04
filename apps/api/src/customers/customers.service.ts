@@ -8,6 +8,7 @@ import { AuditService, UNDO_MINUTES, diff } from '../core/audit.service';
 import { NotifyService, notifyText } from '../core/notify.service';
 import { MailService } from '../core/mail.service';
 import { SettingsService } from '../core/settings.service';
+import { AccountingService } from '../accounting/accounting.service';
 import { outstandingSql } from '../core/figures.service';
 import { customerScope } from '../core/scope';
 import type { AuthContext } from '../common/context';
@@ -83,6 +84,7 @@ export class CustomersService {
     private readonly notify: NotifyService,
     private readonly mail: MailService,
     private readonly settings: SettingsService,
+    private readonly accounting: AccountingService,
   ) {}
 
   private owesSql = sql<number>`coalesce((select sum(${outstandingSql}) from ${orders} where ${orders.customerId} = ${customers.id} and ${orders.status} not in ('draft','cancelled')), 0)::int`;
@@ -230,8 +232,12 @@ export class CustomersService {
     const sent = ords.filter((o) => open(o.status) && o.requestSentAt).map((o) => new Date(o.requestSentAt!).getTime()).sort((a, b) => a - b);
     const everyDays = sent.length >= 2 ? Math.max(1, Math.round((sent.at(-1)! - sent[0]) / (sent.length - 1) / 86_400_000)) : null;
     const dueOn = everyDays ? isoDate(addDays(new Date(sent.at(-1)!), everyDays)) : null;
+    // The Smetni link (accounting) is for Admins and Finance; the fingerprint stays on the server.
+    const { smetniClientHash: _hash, smetniClientId, ...shown } = c;
+    const seesSmetni = this.accounting.enabled && auth.perms.scope === 'all';
     return {
-      customer: { ...c, displayStatus: status },
+      customer: { ...shown, displayStatus: status, ...(seesSmetni ? { smetniClientId } : {}) },
+      smetni: seesSmetni,
       broker: status === 'free_to_claim' ? null : broker,
       previousBroker: status === 'free_to_claim' ? broker : null,
       tiles: {

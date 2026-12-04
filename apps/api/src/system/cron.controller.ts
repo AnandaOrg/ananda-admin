@@ -4,6 +4,7 @@ import { Public } from '../common/context';
 import { OrdersService } from '../orders/orders.service';
 import { CustomersService } from '../customers/customers.service';
 import { LateAlertsService } from './late-alerts.service';
+import { AccountingService } from '../accounting/accounting.service';
 
 /**
  * Scheduled jobs for Vercel Cron (see vercel.json). Vercel sends `Authorization: Bearer $CRON_SECRET`.
@@ -15,6 +16,7 @@ export class CronController {
     private readonly orders: OrdersService,
     private readonly customers: CustomersService,
     private readonly late: LateAlertsService,
+    private readonly accounting: AccountingService,
   ) {}
 
   private check(auth: string | undefined) {
@@ -46,5 +48,13 @@ export class CronController {
   async lateJob(@Headers('authorization') auth?: string) {
     this.check(auth);
     return this.late.run();
+  }
+
+  /** Invoices that did not reach Smetni: Finance and the Admins hear about each once a day. */
+  @Public()
+  @Get('accounting')
+  async accountingJob(@Headers('authorization') auth?: string) {
+    this.check(auth);
+    return this.accounting.remindStuck();
   }
 }

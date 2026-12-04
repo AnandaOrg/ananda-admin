@@ -440,7 +440,12 @@
       "purchase_received": "Получена покупка",
       "supplier_payment_recorded": "Записано плащане към доставчик",
       "reminder_sent": "Изпратено напомняне за плащане",
-      "uploaded": "Качен файл"
+      "uploaded": "Качен файл",
+      "smetni_client_created": "Добавен клиент в Smetni",
+      "smetni_client_replaced": "Заменен клиент в Smetni",
+      "smetni_client_linked": "Свързан клиент от Smetni",
+      "smetni_invoice_reset": "Фактурата изпратена отново в Smetni като нова",
+      "smetni_credit_note_entered": "Въведено кредитно известие в Smetni"
     },
     "kickerN": "{n, plural, one {# запис} other {# записа}} · {range} · най-новите първо",
     "kickerEmpty": "Най-новите първо",
@@ -569,7 +574,12 @@
       "part_delivered": "Маркира {rec} като частично доставена",
       "special_price_undone": "Отмени специалната цена за {rec}",
       "correction_undone": "Отмени корекцията на {rec}",
-      "broker_details_added": "Добави данни на брокера за {rec}"
+      "broker_details_added": "Добави данни на брокера за {rec}",
+      "smetni_client_created": "Добави {rec} като клиент в Smetni",
+      "smetni_client_replaced": "Създаде нов клиент в Smetni за {rec}",
+      "smetni_client_linked": "Свърза {rec} с клиент от Smetni",
+      "smetni_invoice_reset": "Насочи фактурата за {rec} към Smetni като нова",
+      "smetni_credit_note_entered": "Въведе кредитно известие {rec} в Smetni"
     }
   },
   "settings": {
@@ -640,7 +650,8 @@
         "nextInvoice": "Следваща фактура",
         "logo": "Марка и лого",
         "logoSet": "Зададено",
-        "logoNone": "Без лого"
+        "logoNone": "Без лого",
+        "bySmetni": "Номерира се от Smetni"
       },
       "mail": {
         "title": "Имейл",
@@ -724,7 +735,8 @@
         "mail": "Имейлът до склада никога не съдържа цени.",
         "bank": "Промяната на IBAN изисква вашия код за двустъпково влизане и уведомява останалите администратори."
       },
-      "logged": "Всяка промяна се записва в Одит."
+      "logged": "Всяка промяна се записва в Одит.",
+      "nextInvoiceSmetni": "Фактурите се издават в Smetni, който ги номерира. Променете серията там."
     },
     "fields": {
       "name": "Търговско име",

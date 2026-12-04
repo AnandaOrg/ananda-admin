@@ -154,6 +154,10 @@ export const customers = pgTable(
     approvedById: uuid('approved_by_id'),
     createdById: uuid('created_by_id'),
     createdAt: createdAt(),
+    /** The client in Smetni (accounting), created on the customer's first invoice or linked by hand. */
+    smetniClientId: text('smetni_client_id'),
+    /** Fingerprint of the invoice details (name, VAT, address) the Smetni client was created with. */
+    smetniClientHash: text('smetni_client_hash'),
   },
   (t) => [index('customers_broker_idx').on(t.brokerId), index('customers_vat_idx').on(t.vatNumber)],
 );
@@ -297,6 +301,8 @@ export const documents = pgTable(
     mimeType: text('mime_type'),
     createdById: uuid('created_by_id'),
     createdAt: createdAt(),
+    /** The same invoice in Smetni (accounting); its number is the document's number. */
+    smetniDocumentId: text('smetni_document_id'),
   },
   (t) => [index('documents_order_idx').on(t.orderId), index('documents_purchase_idx').on(t.purchaseId)],
 );
@@ -618,6 +624,41 @@ export const eventSales = pgTable(
   },
   (t) => [index('event_sales_event_idx').on(t.eventId)],
 );
+
+/**
+ * What was sent to Smetni (accounting), one row per record: a customer (its Smetni client), an
+ * invoice (per order) or a credit note (per document). The unique key stops a second send of the
+ * same record; the idempotency key makes a repeated invoice send return the invoice Smetni already made.
+ */
+export const accountingSync = pgTable(
+  'accounting_sync',
+  {
+    id: pk(),
+    entity: text('entity').$type<AccountingEntity>().notNull(),
+    localId: uuid('local_id').notNull(),
+    status: text('status').$type<AccountingSyncStatus>().notNull().default('pending'),
+    idempotencyKey: text('idempotency_key'),
+    externalId: text('external_id'),
+    externalNumber: text('external_number'),
+    externalNetCents: integer('external_net_cents'),
+    externalVatCents: integer('external_vat_cents'),
+    externalTotalCents: integer('external_total_cents'),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    lastAttemptAt: ts('last_attempt_at'),
+    requestedById: uuid('requested_by_id'),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('accounting_sync_record_uq').on(t.entity, t.localId), index('accounting_sync_status_idx').on(t.status)],
+);
+export type AccountingEntity = 'customer' | 'invoice' | 'credit_note';
+/**
+ * pending: being sent now · created: Smetni has it, ANANDA has not recorded it yet · synced: done ·
+ * failed: Smetni said no (safe to send again) · unknown: no answer (safe to send again with the same key) ·
+ * needs_check: a person has to look in Smetni · manual: to be entered in Smetni by hand · done: entered by hand.
+ */
+export type AccountingSyncStatus = 'pending' | 'created' | 'synced' | 'failed' | 'unknown' | 'needs_check' | 'manual' | 'done';
 
 // ---------- Relations ----------
 

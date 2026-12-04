@@ -465,5 +465,18 @@
     "send_to_warehouse": {
       "cta": "Send to warehouse"
     }
+  },
+  "smetni": {
+    "issuedThere": "Issued in Smetni, which gives the invoice its number.",
+    "created": "Smetni issued invoice {number}. Press Issue commercial invoice again to finish it here.",
+    "unknown": "Smetni did not answer. Press Issue commercial invoice again: it will not make a second invoice.",
+    "failed": "Smetni did not accept the invoice. Fix what it says, then issue it again.",
+    "needsCheck": "Check this invoice in Smetni first.",
+    "newKey": "Send as a new invoice",
+    "newKeyDone": "The next Issue invoice makes a new invoice in Smetni",
+    "enterByHand": "Enter it in Smetni by hand",
+    "entered": "Entered in Smetni",
+    "enteredDone": "Marked as entered in Smetni",
+    "inSmetni": "In Smetni"
   }
 }

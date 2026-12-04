@@ -4,8 +4,20 @@
   "noneYet": "No customers yet",
   "searchPlaceholder": "Name or VAT number",
   "couldntLoad": "Couldn't load the customers",
-  "filters": { "all": "All", "needs_approval": "Needs approval", "late": "Late", "free": "Free to claim", "archived": "Archived" },
-  "cols": { "customer": "Customer", "ownsUntil": "Owns it until", "lastOrder": "Last order", "owes": "Owes", "order": "Order" },
+  "filters": {
+    "all": "All",
+    "needs_approval": "Needs approval",
+    "late": "Late",
+    "free": "Free to claim",
+    "archived": "Archived"
+  },
+  "cols": {
+    "customer": "Customer",
+    "ownsUntil": "Owns it until",
+    "lastOrder": "Last order",
+    "owes": "Owes",
+    "order": "Order"
+  },
   "onApproval": "On approval",
   "freeSince": "Free since {date}",
   "freeSinceLabel": "Free since",
@@ -54,8 +66,16 @@
     "noneYet": "{name} · no broker yet",
     "reason": "Reason",
     "chooseReason": "Choose a reason",
-    "reasons": { "broker_left": "Broker left", "customer_request": "Customer asked", "area_change": "Area change" },
-    "reasonsDetail": { "broker_left": "The broker no longer works with ANANDA", "customer_request": "The customer wants a different contact", "area_change": "The customer is now in another broker's area" },
+    "reasons": {
+      "broker_left": "Broker left",
+      "customer_request": "Customer asked",
+      "area_change": "Area change"
+    },
+    "reasonsDetail": {
+      "broker_left": "The broker no longer works with ANANDA",
+      "customer_request": "The customer wants a different contact",
+      "area_change": "The customer is now in another broker's area"
+    },
     "openStay": "Open orders stay with {broker}; new ones go to the new broker.",
     "newKeeps": "The new broker keeps the customer for {n} months from each order and is told."
   },
@@ -87,7 +107,12 @@
     "vatUnchecked": "{vat} · checked before the first proforma",
     "noVat": "No VAT number"
   },
-  "vatRegime": { "domestic": "Bulgarian 20%", "eu_reverse_charge": "Reverse charge 0%", "eu_vat": "Bulgarian 20%", "export": "No Bulgarian VAT" },
+  "vatRegime": {
+    "domestic": "Bulgarian 20%",
+    "eu_reverse_charge": "Reverse charge 0%",
+    "eu_vat": "Bulgarian 20%",
+    "export": "No Bulgarian VAT"
+  },
   "tabs": {
     "label": "Customer sections",
     "orders": "Orders",
@@ -249,5 +274,14 @@
     "sendForApproval": "Send for approval",
     "added": "Customer added",
     "sent": "Sent for approval"
+  },
+  "smetni": {
+    "client": "Smetni client",
+    "none": "Made with the first invoice",
+    "link": "Link",
+    "linkTitle": "Link to a Smetni client",
+    "linkHelp": "If this customer is already a client in Smetni, paste its client ID so invoices go to it instead of a new client. Leave it empty to remove the link.",
+    "clientId": "Smetni client ID",
+    "linked": "Smetni client saved"
   }
 }
