@@ -36,12 +36,13 @@ const as = (email: string) => new Client().login(email);
 test('Undo Mark as paid on an expense, once, and not after something else happened', async () => {
   const admin = await as('maya@ananda.bg');
   const form = new FormData();
-  for (const [k, v] of Object.entries({ spentOn: new Date().toISOString().slice(0, 10), category: 'marketing', description: 'Undo test', amountNetCents: '1000', vatRate: '0.2', paid: 'false' })) form.append(k, v);
+  for (const [k, v] of Object.entries({ spentOn: new Date().toISOString().slice(0, 10), category: 'marketing', description: 'Undo test', amountNetCents: '1000', vatRate: '0.2', paid: 'false', dueOn: new Date().toISOString().slice(0, 10) })) form.append(k, v);
   const made = await admin.req('POST', '/money/expenses', form);
   assert.equal(made.status, 201, JSON.stringify(made.data));
   const id = made.data.id;
   assert.equal((await admin.req('POST', `/money/expenses/${id}/paid/undo`)).status, 409, 'nothing to undo yet');
-  assert.equal((await admin.req('POST', `/money/expenses/${id}/paid`)).status, 200);
+  const paidOn = new Date().toISOString().slice(0, 10);
+  assert.equal((await admin.req('POST', `/money/expenses/${id}/paid`, { paidOn, paidVia: 'bank_transfer' })).status, 200);
   assert.equal((await admin.req('POST', `/money/expenses/${id}/paid/undo`)).status, 200);
   assert.equal((await admin.req('POST', `/money/expenses/${id}/paid/undo`)).status, 409, 'cannot undo twice');
   assert.equal((await as('warehouse@ananda.bg').then((w) => w.req('POST', `/money/expenses/${id}/paid/undo`))).status, 403);

@@ -5,10 +5,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
     <main className="auth-wrap">
       <div className="auth-card stack loose">
         <div className={`an-brand ${css.brand}`}>
-          <span className="mk">A</span>
-          <span>
-            <b>ANANDA</b>
-          </span>
+          <span className="mk" aria-hidden />
+          <span className="wm" role="img" aria-label="ANANDA" />
         </div>
         {children}
       </div>

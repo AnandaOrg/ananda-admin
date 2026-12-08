@@ -7,7 +7,7 @@ import type { Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { formatDate, formatDateShort, formatMoney, type Locale } from '@ananda/shared';
 import { iso } from '@/lib/format';
 import {
-  Bell,
+  Tray,
   CalendarBlank,
   Check,
   CheckCircle,
@@ -273,7 +273,7 @@ export function NotificationsBody({
         ) : !items.length ? (
           <div className="nt-empty">
             <span className="ei">
-              <Icon as={Bell} size="lg" />
+              <Icon as={Tray} size="lg" />
             </span>
             <b>{t('notifications.emptyTitle')}</b>
             <span>{t(isAdmin ? 'notifications.emptyAdmin' : 'notifications.emptyBroker')}</span>
@@ -291,7 +291,7 @@ export function NotificationsBody({
             <div key={g} role="group" aria-label={t(`notifications.${g}`)}>
               <div className="nt-g">{t(`notifications.${g}`)}</div>
               {xs.map((n) => {
-                const [ic, tone] = KIND[kindOf(n)] ?? [Bell, ''];
+                const [ic, tone] = KIND[kindOf(n)] ?? [Tray, ''];
                 const d = new Date(n.createdAt);
                 const body = text(n, 'body');
                 return (

@@ -67,14 +67,15 @@ export class AuthService {
 
   /**
    * Starts a session for someone whose e-mail was just proven (link, Google or invitation).
-   * The two-step code follows when their role asks for it, or when they turned it on themselves.
+   * The two-step code follows only when their role asks for it (Admins and Finance by default): someone who set up
+   * an authenticator under an earlier policy isn't asked once their role no longer needs it.
    */
   async startSession(userId: string, device: Device, method: SignInMethod, meta: SessionMeta) {
     const [row] = await this.db.select({ user: users, role: roles }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(eq(users.id, userId));
     if (!row || row.user.status !== 'active') throw new UnauthorizedException({ code: 'no_account', message: 'This account is not active. Ask an admin.' });
     const security = await this.settings.get('security');
     const ttl = device === 'phone' ? security.phoneSessionDays * 86_400_000 : security.desktopSessionHours * 3_600_000;
-    const needsTwoStep = row.role.twoStepRequired || row.user.totpEnabled;
+    const needsTwoStep = row.role.twoStepRequired;
     const token = randomToken();
     await this.db.insert(sessions).values({
       userId: row.user.id,
@@ -123,7 +124,7 @@ export class AuthService {
     const after = safeNext(next);
     const link = `${webOrigin()}/login/link?t=${token}${after ? `&next=${encodeURIComponent(after)}` : ''}`;
     const [role] = await this.db.select({ required: roles.twoStepRequired }).from(roles).where(eq(roles.id, user.roleId));
-    const lines = (l: string) => [c.hello(user.name), '', c.open, l, '', c.once, ...(role?.required || user.totpEnabled ? [c.code] : []), '', c.ignore, '', 'ANANDA'].join('\n');
+    const lines = (l: string) => [c.hello(user.name), '', c.open, l, '', c.once, ...(role?.required ? [c.code] : []), '', c.ignore, '', 'ANANDA'].join('\n');
     await this.mail.send({ to: [user.email], subject: c.subject, body: lines(link), logBody: lines('[sign-in link]'), kind: 'sign_in_link', recordType: 'user', recordId: user.id });
     await this.audit.log({ id: user.id, name: user.name }, { category: 'security', action: 'sign_in_link_sent', recordType: 'user', recordId: user.id, recordLabel: user.email });
     return devShortcutsAllowed() ? { ok: true, devToken: token } : { ok: true };

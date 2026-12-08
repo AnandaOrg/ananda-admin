@@ -535,6 +535,13 @@ export const expenses = pgTable('expenses', {
   vatRate: numeric('vat_rate', { precision: 5, scale: 4, mode: 'number' }).notNull().default(0.2),
   totalCents: integer('total_cents').notNull(),
   paid: boolean('paid').notNull().default(true),
+  /** To pay: the date it has to be paid by; Late once it has passed. */
+  dueOn: date('due_on'),
+  /** Sent to pay: when it was e-mailed to the accountant. */
+  sentAt: ts('sent_at'),
+  /** Paid: the date and how (bank transfer, card or cash). */
+  paidOn: date('paid_on'),
+  paidVia: text('paid_via'),
   eventId: uuid('event_id').references(() => events.id),
   receiptDocumentId: uuid('receipt_document_id'),
   createdById: uuid('created_by_id'),

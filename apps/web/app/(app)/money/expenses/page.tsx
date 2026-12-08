@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { EXPENSE_FORM_CATEGORIES, isoDate } from '@ananda/shared';
+import { EXPENSE_FORM_CATEGORIES, EXPENSE_PAID_VIA, EXPENSE_STATUS_TONE, isoDate, type ExpensePaidVia, type ExpenseStatus } from '@ananda/shared';
 import { api, qs } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
 import { useAsOf } from '@/lib/asof';
@@ -19,6 +19,7 @@ import {
   Check,
   Chips,
   DownloadSimple,
+  EnvelopeSimple,
   EmptyState,
   FileText,
   Icon,
@@ -35,6 +36,7 @@ import {
   Receipt,
   Select,
   Sheet,
+  Switch,
   Table,
   TextField,
   Totals,
@@ -55,14 +57,22 @@ interface Expense {
   vatRate: number;
   totalCents: number;
   paid: boolean;
+  status: ExpenseStatus;
+  dueOn: string | null;
+  sentAt: string | null;
+  paidOn: string | null;
+  paidVia: ExpensePaidVia | null;
   receiptDocumentId: string | null;
   createdBy: string | null;
 }
 
+type StatusFilter = 'all' | 'unpaid' | 'late' | 'paid';
+const inFilter = (e: Expense, f: StatusFilter) => (f === 'all' ? true : f === 'paid' ? e.status === 'paid' : f === 'late' ? e.status === 'late' : e.status !== 'paid');
+
 interface ExpensesResponse {
   items: Expense[];
   hasAny: boolean;
-  tiles: { yearCents: number; monthCents: number; unpaidCents: number; unpaidCount: number };
+  tiles: { yearCents: number; monthCents: number; unpaidCents: number; unpaidCount: number; lateCount: number };
 }
 
 const VAT_RATES = ['0.2', '0.09', '0'] as const;
@@ -82,7 +92,9 @@ export default function ExpensesPage() {
   const [range, setRange] = useDayRange<MonthPreset>(monthPreset, 'this_year');
   const [newOpen, setNewOpen] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
-  const [selected, setSelected] = useState<Expense | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<StatusFilter>('all');
+  const setSelected = (e: Expense | null) => setSelectedId(e?.id ?? null);
   const editable = canEdit('expenses') && !readOnly;
   useEffect(() => {
     if (params.get('new') === '1' && editable) setNewOpen('marketing');
@@ -91,11 +103,12 @@ export default function ExpensesPage() {
   const query = qs(rangeQuery(range));
   const q = useQuery({ queryKey: ['money', 'expenses', query], queryFn: () => api.get<ExpensesResponse>(`/money/expenses${query}`), placeholderData: keepPreviousData });
   const unpay = useAction((id: string) => api.post(`/money/expenses/${id}/paid/undo`), { success: t('expenses.detail.markedUnpaid'), errorToast: true });
-  const markPaid = useAction((id: string) => api.post(`/money/expenses/${id}/paid`).then(() => id), {
+  const markPaid = useAction((v: { id: string; paidOn: string; paidVia: ExpensePaidVia }) => api.post(`/money/expenses/${v.id}/paid`, { paidOn: v.paidOn, paidVia: v.paidVia }).then(() => v.id), {
     success: t('expenses.detail.markedPaid'),
     successAction: (id) => ({ label: tc('undo'), onClick: () => unpay.mutate(id) }),
     onDone: () => setSelected(null),
   });
+  const sendToPay = useAction((id: string) => api.post(`/money/expenses/${id}/send-to-pay`), { success: t('expenses.detail.sentToPay'), onDone: () => setSelected(null) });
 
   const catLabel = (c: string) => (t.has(`categories.${c}`) ? t(`categories.${c}`) : c);
   const label = monthRangeLabel(range.from, range.to, locale);
@@ -106,15 +119,47 @@ export default function ExpensesPage() {
 
   const columns: Column<Expense>[] = [
     { key: 'month', header: t('cols.month'), type: 'date', render: (e) => <bdi>{monthName(e.spentOn, locale)}</bdi> },
-    { key: 'description', header: t('cols.description'), render: (e) => <Trunc max={360}>{e.description}</Trunc> },
+    {
+      key: 'description',
+      header: t('cols.description'),
+      render: (e) => (
+        <span className={css.cell2}>
+          <Trunc max={360}>{e.description}</Trunc>
+          {!e.receiptDocumentId && <span className={css.noReceipt}>{t('expenses.noReceipt')}</span>}
+        </span>
+      ),
+    },
     { key: 'category', header: t('cols.category'), render: (e) => catLabel(e.category) },
+    { key: 'status', header: t('cols.status'), type: 'status', render: (e) => <ExpenseStatusCell e={e} /> },
     { key: 'amount', header: t('cols.amountExclVat'), type: 'amount', render: (e) => <bdi>{money(e.netCents)}</bdi> },
   ];
 
   const d = q.data;
   if (!d) return <PageState query={q} />;
-  const rows = d.items;
+  const all = d.items;
+  const rows = all.filter((e) => inFilter(e, filter));
   const tiles = d.tiles;
+  const selected = all.find((e) => e.id === selectedId) ?? null;
+  const filterChips = (
+    <Chips
+      fill={false}
+      label={t('expenses.filter.label')}
+      value={filter}
+      onChange={setFilter}
+      options={(['all', 'unpaid', 'late', 'paid'] as const).map((f) => ({ value: f, label: t(`expenses.filter.${f}`), count: all.filter((e) => inFilter(e, f)).length }))}
+    />
+  );
+  const unpaidSub = tiles.unpaidCount ? (
+    <>
+      {t('expenses.unpaidSub', { n: tiles.unpaidCount })}
+      {tiles.lateCount > 0 && (
+        <>
+          {' · '}
+          <span className={css.bad}>{t('expenses.lateCount', { n: tiles.lateCount })}</span>
+        </>
+      )}
+    </>
+  ) : undefined;
   const total = rows.reduce((a, e) => a + e.netCents, 0);
   const newBtn = editable ? (
     <Button size="sm" variant="primary" icon={Plus} onClick={() => setNewOpen('marketing')}>
@@ -128,7 +173,7 @@ export default function ExpensesPage() {
         if (params.get('new')) router.replace('/money/expenses');
       }} />
       <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} csvHref={csvHref} onPdf={printPdf} />
-      <DetailSheet expense={selected} onClose={() => setSelected(null)} editable={editable} markPaid={markPaid} catLabel={catLabel} />
+      <DetailSheet expense={selected} onClose={() => setSelected(null)} editable={editable} markPaid={markPaid} sendToPay={sendToPay} catLabel={catLabel} />
     </>
   );
 
@@ -204,13 +249,14 @@ export default function ExpensesPage() {
         <div className="kpis" style={{ ['--n' as string]: 3 }}>
           <KpiTile label={t('expenses.thisYear')} value={money(tiles.yearCents, true)} sub={t('expenses.thisYearSub')} />
           <KpiTile label={t('expenses.thisMonth')} value={money(tiles.monthCents, true)} sub={monthSub} />
-          <KpiTile label={t('expenses.unpaid')} value={money(tiles.unpaidCents, true)} sub={tiles.unpaidCount ? t('expenses.unpaidSub', { n: tiles.unpaidCount }) : undefined} />
+          <KpiTile label={t('expenses.unpaid')} value={money(tiles.unpaidCents, true)} sub={unpaidSub} />
         </div>
+        {filterChips}
         <Card flush>
           {q.error ? (
             <LoadError error={q.error} onRetry={() => q.refetch()} />
           ) : (
-            <Table columns={columns} rows={rows} rowKey={(e) => e.id} onRow={setSelected} empty={<span className="muted">{t('expenses.none', { range: label })}</span>} picker={{ id: 'expenses', locked: ['description', 'amount'], priority: ['month', 'category'] }} />
+            <Table columns={columns} rows={rows} rowKey={(e) => e.id} onRow={setSelected} empty={<span className="muted">{filter === 'all' ? t('expenses.none', { range: label }) : t('expenses.noneFilter', { range: label })}</span>} picker={{ id: 'expenses', locked: ['description', 'status', 'amount'], priority: ['month', 'category'] }} />
           )}
           <div className={css.foot}>{t('expenses.footer', { n: rows.length, amount: money(total), range: label })}</div>
         </Card>
@@ -229,17 +275,19 @@ export default function ExpensesPage() {
           onChange={(v) => v !== 'custom' && setRange(monthPreset(v as Exclude<MonthPreset, 'custom'>))}
           options={[...(['this_year', 'this_month', 'last_12_months', 'last_year'] as const).map((p) => ({ value: p as MonthPreset, label: t(`period.${p}`) })), ...extra]}
         />
+        {tiles.unpaidCount > 0 && <KpiTile label={t('expenses.unpaid')} value={money(tiles.unpaidCents, true)} sub={unpaidSub} />}
+        {filterChips}
         {q.error ? (
           <LoadError error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length ? (
           <div className="list-cards">
             {rows.map((e) => (
-              <ListCard key={e.id} title={e.description} amount={money(e.netCents)} sub={`${monthName(e.spentOn, locale)} · ${catLabel(e.category)}`} onClick={() => setSelected(e)} />
+              <ListCard key={e.id} title={e.description} amount={money(e.netCents)} sub={`${monthName(e.spentOn, locale)} · ${catLabel(e.category)}`} status={<ExpenseStatusCell e={e} />} onClick={() => setSelected(e)} />
             ))}
           </div>
         ) : (
           <div className={`${css.box} ${css.center}`}>
-            <span className="muted">{t('expenses.none', { range: label })}</span>
+            <span className="muted">{filter === 'all' ? t('expenses.none', { range: label }) : t('expenses.noneFilter', { range: label })}</span>
           </div>
         )}
         <span className={css.small}>{t('expenses.footerPhone', { n: rows.length, amount: money(total), range: label })}</span>
@@ -254,6 +302,27 @@ export default function ExpensesPage() {
       </div>
       {sheets}
     </div>
+  );
+}
+
+/* ---------- Status: the pill, and under it the due date, when it was sent or how it was paid ---------- */
+
+function ExpenseStatusCell({ e }: { e: Expense }) {
+  const t = useTranslations('money');
+  const { date } = useFmt();
+  const line =
+    e.status === 'to_pay'
+      ? e.dueOn && t('expenses.statusLine.due', { date: date(e.dueOn) })
+      : e.status === 'late'
+        ? e.dueOn && t('expenses.statusLine.wasDue', { date: date(e.dueOn) })
+        : e.status === 'sent'
+          ? e.sentAt && t('expenses.statusLine.sent', { date: date(e.sentAt) })
+          : e.paidOn && (e.paidVia ? t('expenses.statusLine.paid', { date: date(e.paidOn), via: t(`expenses.viaLine.${e.paidVia}`) }) : date(e.paidOn));
+  return (
+    <span className={css.cell2}>
+      <Pill tone={EXPENSE_STATUS_TONE[e.status]}>{t(`expenses.status.${e.status}`)}</Pill>
+      {line && <span className={css.small}>{line}</span>}
+    </span>
   );
 }
 
@@ -303,9 +372,15 @@ function NewExpenseSheet({ category: initial, onClose }: { category: string | nu
   const [vat, setVat] = useState<(typeof VAT_RATES)[number]>('0.2');
   const [file, setFile] = useState<File | null>(null);
   const [missing, setMissing] = useState(false);
+  const [alreadyPaid, setAlreadyPaid] = useState(true);
+  const [paidVia, setPaidVia] = useState<ExpensePaidVia>('bank_transfer');
+  const [dueOn, setDueOn] = useState('');
   const [key, setKey] = useState(0);
   useEffect(() => {
     if (!open) return;
+    setAlreadyPaid(true);
+    setPaidVia('bank_transfer');
+    setDueOn('');
     setSpentOn(day);
     setCategory(initial ?? 'marketing');
     setDescription('');
@@ -328,7 +403,9 @@ function NewExpenseSheet({ category: initial, onClose }: { category: string | nu
     fd.set('description', description.trim() || t(`categories.${category}`));
     fd.set('amountNetCents', String(net));
     fd.set('vatRate', vat);
-    fd.set('paid', 'true');
+    fd.set('paid', String(alreadyPaid));
+    if (alreadyPaid) fd.set('paidVia', paidVia);
+    else fd.set('dueOn', dueOn);
     if (file) fd.set('file', file);
     save.mutate(fd);
   };
@@ -380,6 +457,20 @@ function NewExpenseSheet({ category: initial, onClose }: { category: string | nu
         <FileUpload file={file} status={file ? 'ready' : 'idle'} onPick={async (x) => setFile(await shrinkImage(x))} onRemove={() => setFile(null)} />
         {f.receipt && <span className="an-help error">{f.receipt}</span>}
       </div>
+      <div className={css.box}>
+        <div className={css.switchRow}>
+          <span>
+            <b>{t('expenses.form.alreadyPaid')}</b>
+            <span className={css.small}>{alreadyPaid ? t('expenses.form.alreadyPaidOn') : t('expenses.form.alreadyPaidOff')}</span>
+          </span>
+          <Switch checked={alreadyPaid} onChange={setAlreadyPaid} label={t('expenses.form.alreadyPaid')} />
+        </div>
+      </div>
+      {alreadyPaid ? (
+        <Select label={t('expenses.form.paidBy')} value={paidVia} onChange={(e) => setPaidVia(e.target.value as ExpensePaidVia)} options={EXPENSE_PAID_VIA.map((v) => ({ value: v, label: t(`expenses.via.${v}`) }))} error={f.paidVia} />
+      ) : (
+        <DateField label={t('expenses.form.dueOn')} value={dueOn} min={spentOn} onChange={setDueOn} error={f.dueOn} />
+      )}
     </Sheet>
   );
 }
@@ -469,38 +560,65 @@ function ExportSheet({ open, onClose, csvHref, onPdf }: { open: boolean; onClose
 
 /* ---------- One expense ---------- */
 
-function DetailSheet({ expense, onClose, editable, markPaid, catLabel }: { expense: Expense | null; onClose: () => void; editable: boolean; markPaid: ReturnType<typeof useAction<string>>; catLabel: (c: string) => string }) {
+function DetailSheet({
+  expense,
+  onClose,
+  editable,
+  markPaid,
+  sendToPay,
+  catLabel,
+}: {
+  expense: Expense | null;
+  onClose: () => void;
+  editable: boolean;
+  markPaid: ReturnType<typeof useAction<{ id: string; paidOn: string; paidVia: ExpensePaidVia }>>;
+  sendToPay: ReturnType<typeof useAction<string>>;
+  catLabel: (c: string) => string;
+}) {
   const t = useTranslations('money');
-  const { money, date } = useFmt();
+  const locale = useLocale();
+  const { money } = useFmt();
+  const { day } = useAsOf();
   const e = expense;
+  const [paidOn, setPaidOn] = useState(day);
+  const [paidVia, setPaidVia] = useState<ExpensePaidVia>('bank_transfer');
+  useEffect(() => {
+    if (!e) return;
+    setPaidOn(day);
+    setPaidVia('bank_transfer');
+  }, [e?.id, day]); // eslint-disable-line react-hooks/exhaustive-deps
+  const open = editable && !!e && !e.paid;
   return (
     <Sheet
       open={!!e}
       onClose={onClose}
       title={e?.description ?? ''}
-      sub={e ? `${date(e.spentOn)} · ${catLabel(e.category)}` : undefined}
+      sub={e ? `${catLabel(e.category)} · ${monthName(e.spentOn, locale)}` : undefined}
       footer={
-        e && (
-          <>
-            <ActionError action={markPaid} />
-            {e.receiptDocumentId && (
-              <a className="an-btn secondary" href={`/api/documents/${e.receiptDocumentId}/file`} target="_blank" rel="noreferrer">
-                {t('expenses.detail.viewReceipt')}
-              </a>
-            )}
-            {editable && !e.paid ? (
-              <Button variant="primary" icon={Check} busy={markPaid.busy} onClick={() => markPaid.mutate(e.id)}>
-                {t('expenses.detail.markPaid')}
+        e &&
+        (open ? (
+          <div className={css.footStack}>
+            <ActionError action={markPaid.error ? markPaid : sendToPay} />
+            <Button variant="primary" block icon={Check} busy={markPaid.busy} onClick={() => markPaid.mutate({ id: e.id, paidOn, paidVia })}>
+              {t('expenses.detail.markPaid')}
+            </Button>
+            {!e.sentAt && (
+              <Button block icon={EnvelopeSimple} busy={sendToPay.busy} onClick={() => sendToPay.mutate(e.id)}>
+                {t('expenses.detail.sendToPay')}
               </Button>
-            ) : (
-              <Button onClick={onClose}>{t('expenses.detail.close')}</Button>
             )}
-          </>
-        )
+            <span className={css.small}>{e.sentAt ? t('expenses.detail.noteSent') : t('expenses.detail.note')}</span>
+          </div>
+        ) : (
+          <Button block onClick={onClose}>
+            {t('expenses.detail.close')}
+          </Button>
+        ))
       }
     >
       {e && (
         <>
+          <ExpenseStatusCell e={e} />
           <Totals
             lines={[
               [t('cols.amountExclVat'), money(e.netCents)],
@@ -510,11 +628,25 @@ function DetailSheet({ expense, onClose, editable, markPaid, catLabel }: { expen
           />
           <KeyValue
             items={[
-              [t('expenses.detail.status'), e.paid ? <Pill tone="good">{t('expenses.detail.paid')}</Pill> : <Pill tone="warn">{t('expenses.detail.unpaid')}</Pill>],
-              [t('expenses.detail.receipt'), e.receiptDocumentId ? t('expenses.detail.receiptAttached') : t('expenses.detail.noReceipt')],
+              [
+                t('expenses.detail.receipt'),
+                e.receiptDocumentId ? (
+                  <a href={`/api/documents/${e.receiptDocumentId}/file`} target="_blank" rel="noreferrer">
+                    {t('expenses.detail.viewReceipt')}
+                  </a>
+                ) : (
+                  <span className={css.noReceipt}>{t('expenses.noReceipt')}</span>
+                ),
+              ],
               [t('expenses.detail.addedBy'), e.createdBy ?? '—'],
             ]}
           />
+          {open && (
+            <div className={css.pair}>
+              <DateField label={t('expenses.detail.datePaid')} value={paidOn} max={day} onChange={setPaidOn} error={markPaid.fields.paidOn} />
+              <Select label={t('expenses.detail.paidBy')} value={paidVia} onChange={(ev) => setPaidVia(ev.target.value as ExpensePaidVia)} options={EXPENSE_PAID_VIA.map((v) => ({ value: v, label: t(`expenses.via.${v}`) }))} error={markPaid.fields.paidVia} />
+            </div>
+          )}
         </>
       )}
     </Sheet>

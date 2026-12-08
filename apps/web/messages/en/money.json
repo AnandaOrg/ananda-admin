@@ -49,7 +49,8 @@
     "operatingProfit": "Operating profit",
     "description": "Description",
     "category": "Category",
-    "amountExclVat": "Amount, excl. VAT"
+    "amountExclVat": "Amount, excl. VAT",
+    "status": "Status"
   },
   "deal": {
     "kicker": "Counted on the date the customer paid in full",
@@ -180,7 +181,12 @@
       "attached": "Attached",
       "remove": "Remove",
       "save": "Save expense",
-      "saved": "Expense saved"
+      "saved": "Expense saved",
+      "alreadyPaid": "Already paid",
+      "alreadyPaidOn": "On: paid on the date above.",
+      "alreadyPaidOff": "Off: it shows as To pay until someone marks it paid.",
+      "paidBy": "Paid by",
+      "dueOn": "Due date"
     },
     "detail": {
       "status": "Status",
@@ -196,7 +202,13 @@
       "receiptAttached": "Attached",
       "noReceipt": "None",
       "addedBy": "Added by",
-      "close": "Close"
+      "close": "Close",
+      "sendToPay": "Send to pay",
+      "sentToPay": "Sent to the accountant",
+      "note": "Send to pay e-mails it to the accountant with the receipt. Mark as paid closes it.",
+      "noteSent": "Sent to the accountant. Mark as paid closes it.",
+      "datePaid": "Date paid",
+      "paidBy": "Paid by"
     },
     "exportPanel": {
       "title": "Export expenses",
@@ -222,6 +234,38 @@
       "title": "Record what the business spends",
       "text": "Rent, transport, marketing, fees. Just the date, category and amount; it counts in Monthly P&L for that month.",
       "first": "Add your first expense"
+    },
+    "lateCount": "{n} late",
+    "noReceipt": "No receipt",
+    "noneFilter": "Nothing with this status in {range}.",
+    "filter": {
+      "label": "Status",
+      "all": "All",
+      "unpaid": "Unpaid",
+      "late": "Late",
+      "paid": "Paid"
+    },
+    "status": {
+      "to_pay": "To pay",
+      "sent": "Sent to pay",
+      "late": "Late",
+      "paid": "Paid"
+    },
+    "statusLine": {
+      "due": "Due {date}",
+      "wasDue": "Was due {date}",
+      "sent": "{date} · to the accountant",
+      "paid": "{date} · {via}"
+    },
+    "via": {
+      "bank_transfer": "Bank transfer",
+      "card": "Card",
+      "cash": "Cash"
+    },
+    "viaLine": {
+      "bank_transfer": "bank transfer",
+      "card": "card",
+      "cash": "cash"
     }
   },
   "categories": {

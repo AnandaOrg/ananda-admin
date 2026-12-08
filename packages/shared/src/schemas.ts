@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { FLAVOURS } from './domain';
 import { AREAS, SENSITIVE_ACTIONS } from './access';
-import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from './status';
+import { EXPENSE_CATEGORIES, EXPENSE_PAID_VIA, PAYMENT_METHODS } from './status';
 
 const id = z.string().uuid();
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
@@ -142,15 +142,24 @@ export const eventSchema = z.object({
 });
 export const eventStockSchema = z.object({ direction: z.enum(['to_event', 'back']), cartons: cartonsSchema });
 
-export const expenseSchema = z.object({
-  spentOn: isoDay,
-  category: z.enum(EXPENSE_CATEGORIES),
-  description: required(500),
-  amountNetCents: money,
-  vatRate: z.number().min(0).max(1).default(0.2),
-  paid: z.boolean().default(true),
-  eventId: id.nullable().optional(),
-});
+/** New expense: "Already paid" on asks how it was paid; off asks for a due date and saves it as To pay. */
+export const expenseSchema = z
+  .object({
+    spentOn: isoDay,
+    category: z.enum(EXPENSE_CATEGORIES),
+    description: required(500),
+    amountNetCents: money,
+    vatRate: z.number().min(0).max(1).default(0.2),
+    paid: z.boolean().default(true),
+    paidVia: z.enum(EXPENSE_PAID_VIA).nullable().optional(),
+    dueOn: isoDay.nullable().optional(),
+    eventId: id.nullable().optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.paid && !v.dueOn) ctx.addIssue({ code: 'custom', path: ['dueOn'], message: 'Pick the date it has to be paid by' });
+  });
+/** Mark an expense as paid: the date it was paid and how. */
+export const expensePaidSchema = z.object({ paidOn: isoDay, paidVia: z.enum(EXPENSE_PAID_VIA) });
 export const bankBalanceSchema = z.object({ account: required(120), balanceOn: isoDay, balanceCents: cents });
 
 export const roleSchema = z.object({
@@ -168,5 +177,6 @@ export type CustomerInput = z.infer<typeof customerSchema>;
 export type SupplierInput = z.infer<typeof supplierSchema>;
 export type PurchaseInput = z.infer<typeof purchaseSchema>;
 export type ExpenseInput = z.infer<typeof expenseSchema>;
+export type ExpensePaidInput = z.infer<typeof expensePaidSchema>;
 export type EventInput = z.infer<typeof eventSchema>;
 export type InviteInput = z.infer<typeof inviteSchema>;

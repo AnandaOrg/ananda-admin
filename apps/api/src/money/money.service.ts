@@ -1,12 +1,13 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, desc, eq, gte, ilike, inArray, lt, notInArray, or, sql, type SQL } from 'drizzle-orm';
-import { FLAVOURS, isoDate, type ExpenseInput, type Flavour } from '@ananda/shared';
+import { FLAVOURS, expenseStatus, formatDate, formatMoney, isoDate, type ExpenseInput, type ExpensePaidInput, type Flavour } from '@ananda/shared';
 import { InjectDb, type Db } from '../db/db.module';
 import { bankBalances, customers, documents, expenses, orderLines, orders, users } from '../db/schema';
 import { FiguresService, periodOf, type Period } from '../core/figures.service';
 import { AuditService, UNDO_MINUTES } from '../core/audit.service';
 import { FilesService } from '../core/files.service';
 import { SettingsService } from '../core/settings.service';
+import { MailService } from '../core/mail.service';
 import type { AuthContext } from '../common/context';
 
 export interface PeriodQuery {
@@ -77,6 +78,7 @@ export class MoneyService {
     private readonly audit: AuditService,
     private readonly files: FilesService,
     private readonly settings: SettingsService,
+    private readonly mail: MailService,
   ) {}
 
   period(q: PeriodQuery): Period {
@@ -373,26 +375,36 @@ export class MoneyService {
 
   // ---------- Expenses (FR-MON-3) ----------
 
+  /** Unpaid = To pay + Sent to pay + Late, incl. VAT, and how many of them are late. */
   async expenseTiles() {
     const year = periodOf('this_year');
     const month = periodOf('this_month');
+    const today = isoDate();
     const [y, m, [unpaid]] = await Promise.all([
       this.expensesNet(year),
       this.expensesNet(month),
-      this.db.select({ cents: sql<number>`coalesce(sum(${expenses.totalCents}), 0)::int`, count: sql<number>`count(*)::int` }).from(expenses).where(eq(expenses.paid, false)),
+      this.db
+        .select({
+          cents: sql<number>`coalesce(sum(${expenses.totalCents}), 0)::int`,
+          count: sql<number>`count(*)::int`,
+          late: sql<number>`count(*) filter (where ${expenses.dueOn} < ${today})::int`,
+        })
+        .from(expenses)
+        .where(eq(expenses.paid, false)),
     ]);
-    return { yearCents: y, monthCents: m, unpaidCents: Number(unpaid.cents), unpaidCount: Number(unpaid.count) };
+    return { yearCents: y, monthCents: m, unpaidCents: Number(unpaid.cents), unpaidCount: Number(unpaid.count), lateCount: Number(unpaid.late) };
   }
 
   async listExpenses(q: PeriodQuery & { category?: string; q?: string; status?: string }) {
     const p = q.period && q.period !== 'any' ? this.period(q) : null;
+    const today = isoDate();
     const where = and(
       p ? and(gte(expenses.spentOn, isoDate(p.from)), lt(expenses.spentOn, isoDate(p.to))) : undefined,
       q.category ? eq(expenses.category, q.category) : undefined,
-      q.status === 'unpaid' ? eq(expenses.paid, false) : q.status === 'paid' ? eq(expenses.paid, true) : undefined,
+      q.status === 'unpaid' ? eq(expenses.paid, false) : q.status === 'paid' ? eq(expenses.paid, true) : q.status === 'late' ? and(eq(expenses.paid, false), lt(expenses.dueOn, today)) : undefined,
       q.q ? or(ilike(expenses.description, `%${q.q}%`), ilike(expenses.category, `%${q.q}%`)) : undefined,
     );
-    const items = await this.db
+    const rows = await this.db
       .select({
         id: expenses.id,
         spentOn: expenses.spentOn,
@@ -402,6 +414,10 @@ export class MoneyService {
         vatRate: expenses.vatRate,
         totalCents: expenses.totalCents,
         paid: expenses.paid,
+        dueOn: expenses.dueOn,
+        sentAt: expenses.sentAt,
+        paidOn: expenses.paidOn,
+        paidVia: expenses.paidVia,
         eventId: expenses.eventId,
         receiptDocumentId: expenses.receiptDocumentId,
         createdBy: users.name,
@@ -411,6 +427,7 @@ export class MoneyService {
       .leftJoin(users, eq(users.id, expenses.createdById))
       .where(where)
       .orderBy(desc(expenses.spentOn), desc(expenses.createdAt));
+    const items = rows.map((r) => ({ ...r, status: expenseStatus(r, today) }));
     const [tiles, [any]] = await Promise.all([this.expenseTiles(), this.db.select({ id: expenses.id }).from(expenses).limit(1)]);
     return { items, tiles, hasAny: !!any };
   }
@@ -427,7 +444,22 @@ export class MoneyService {
       }
       const [row] = await tx
         .insert(expenses)
-        .values({ spentOn: input.spentOn, category: input.category, description: input.description, netCents: input.amountNetCents, vatRate: input.vatRate, totalCents, paid: input.paid, eventId: input.eventId ?? null, receiptDocumentId, createdById: auth.user.id })
+        .values({
+          spentOn: input.spentOn,
+          category: input.category,
+          description: input.description,
+          netCents: input.amountNetCents,
+          vatRate: input.vatRate,
+          totalCents,
+          paid: input.paid,
+          // Already paid: paid on the expense's date, the way it was paid. Otherwise To pay by the due date.
+          paidOn: input.paid ? input.spentOn : null,
+          paidVia: input.paid ? (input.paidVia ?? null) : null,
+          dueOn: input.paid ? null : (input.dueOn ?? null),
+          eventId: input.eventId ?? null,
+          receiptDocumentId,
+          createdById: auth.user.id,
+        })
         .returning();
       await this.audit.log(
         auth,
@@ -439,7 +471,7 @@ export class MoneyService {
           recordLabel: input.description,
           money: true,
           changes: { netCents: { from: null, to: row.netCents }, totalCents: { from: null, to: row.totalCents } },
-          meta: { category: input.category, spentOn: input.spentOn, receipt: !!receiptDocumentId },
+          meta: { category: input.category, spentOn: input.spentOn, receipt: !!receiptDocumentId, paid: input.paid, dueOn: input.paid ? null : input.dueOn, paidVia: input.paid ? input.paidVia : null },
         },
         tx,
       );
@@ -447,13 +479,15 @@ export class MoneyService {
     });
   }
 
-  async markPaid(auth: AuthContext, id: string) {
+  /** Mark as paid: the date it was paid and how. Works from To pay, Sent to pay and Late. */
+  async markPaid(auth: AuthContext, id: string, input: ExpensePaidInput) {
+    if (input.paidOn > isoDate()) throw new BadRequestException({ message: 'The date paid can’t be in the future', fields: { paidOn: 'Pick today or an earlier day' } });
     return this.db.transaction(async (tx) => {
       const [row] = await tx.select().from(expenses).where(eq(expenses.id, id)).for('update');
       if (!row) throw new NotFoundException({ message: 'Expense not found' });
       if (row.paid) throw new ConflictException({ message: 'This expense is already paid' });
-      await tx.update(expenses).set({ paid: true }).where(eq(expenses.id, id));
-      await this.audit.log(auth, { category: 'expenses', action: 'expense_paid', recordType: 'expense', recordId: id, recordLabel: row.description, money: true, changes: { paid: { from: false, to: true } }, meta: { totalCents: row.totalCents } }, tx);
+      await tx.update(expenses).set({ paid: true, paidOn: input.paidOn, paidVia: input.paidVia }).where(eq(expenses.id, id));
+      await this.audit.log(auth, { category: 'expenses', action: 'expense_paid', recordType: 'expense', recordId: id, recordLabel: row.description, money: true, changes: { paid: { from: false, to: true } }, meta: { totalCents: row.totalCents, paidOn: input.paidOn, paidVia: input.paidVia } }, tx);
       return { ok: true };
     });
   }
@@ -466,10 +500,57 @@ export class MoneyService {
       const last = await this.audit.latest('expense', id, tx);
       if (!row.paid || last?.action !== 'expense_paid') throw new ConflictException({ message: 'This expense changed since, so it cannot be undone' });
       if (Date.now() - last.at.getTime() > UNDO_MINUTES * 60_000) throw new ConflictException({ message: `This can be undone for ${UNDO_MINUTES} minutes` });
-      await tx.update(expenses).set({ paid: false }).where(eq(expenses.id, id));
+      await tx.update(expenses).set({ paid: false, paidOn: null, paidVia: null }).where(eq(expenses.id, id));
       await this.audit.log(auth, { category: 'expenses', action: 'expense_paid_undone', recordType: 'expense', recordId: id, recordLabel: row.description, money: true, changes: { paid: { from: true, to: false } }, meta: { totalCents: row.totalCents } }, tx);
       return { ok: true };
     });
+  }
+
+  /**
+   * Send to pay: the accountant gets the expense by e-mail, with the receipt attached, and it shows as Sent to pay
+   * until someone marks it paid. The same pair as broker commission.
+   */
+  async sendExpenseToPay(auth: AuthContext, id: string) {
+    const email = await this.settings.get('email');
+    if (!email.accounting) throw new BadRequestException({ message: "Add the accountant's e-mail in Settings first" });
+    const row = await this.db.transaction(async (tx) => {
+      const [r] = await tx.select().from(expenses).where(eq(expenses.id, id)).for('update');
+      if (!r) throw new NotFoundException({ message: 'Expense not found' });
+      if (r.paid) throw new ConflictException({ message: 'This expense is already paid' });
+      if (r.sentAt) throw new ConflictException({ message: 'This expense was already sent to the accountant' });
+      const now = new Date();
+      await tx.update(expenses).set({ sentAt: now }).where(eq(expenses.id, id));
+      await this.audit.log(auth, { category: 'expenses', action: 'expense_sent_to_pay', recordType: 'expense', recordId: id, recordLabel: r.description, money: true, meta: { totalCents: r.totalCents, to: email.accounting, dueOn: r.dueOn } }, tx);
+      return r;
+    });
+    const [receipt] = row.receiptDocumentId ? await this.db.select().from(documents).where(eq(documents.id, row.receiptDocumentId)) : [];
+    const file = receipt?.filePath ? await this.files.read(receipt.filePath).catch(() => null) : null;
+    const company = await this.settings.get('company');
+    const euros = (c: number) => formatMoney(c, 'en');
+    await this.mail.send({
+      kind: 'expense_to_pay',
+      to: [email.accounting],
+      subject: `Expense to pay: ${row.description} · ${euros(row.totalCents)}`,
+      body: [
+        'Please pay the expense below.',
+        '',
+        `${row.description} (${row.category.replace(/_/g, ' ')})`,
+        `Dated: ${formatDate(row.spentOn, 'en')}`,
+        ...(row.dueOn ? [`Due: ${formatDate(row.dueOn, 'en')}`] : []),
+        '',
+        `Amount excl. VAT: ${euros(row.netCents)}`,
+        `VAT ${Math.round(Number(row.vatRate) * 100)}%: ${euros(row.totalCents - row.netCents)}`,
+        `Total to pay: ${euros(row.totalCents)}`,
+        '',
+        file ? 'The receipt is attached.' : 'No receipt was added.',
+        '',
+        `Sent by ${auth.user.name}, ${company.name}`,
+      ].join('\n'),
+      attachments: file && receipt ? [{ filename: receipt.fileName ?? 'receipt', content: file, contentType: receipt.mimeType ?? undefined }] : undefined,
+      recordType: 'expense',
+      recordId: id,
+    });
+    return { ok: true };
   }
 
   async expenseCategories() {

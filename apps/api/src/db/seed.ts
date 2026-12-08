@@ -305,8 +305,28 @@ async function main() {
     if (m % 3 === 1) exp.push([m * 30 + 20, 'travel', 'Broker travel, Black Sea coast', 18_500, null]);
   }
   exp.push([93, 'events', 'Spirit of Burgas stand and staff', 240_000, evt.id]);
+  // Statuses (24 Nov design round): older ones paid by bank transfer; the recent ones To pay (due 14 days after),
+  // one of them already Late and one Sent to pay.
   for (const [age, category, description, net, eventId] of exp) {
-    await db.insert(s.expenses).values({ spentOn: isoDate(days(age)), category, description, netCents: net, vatRate: 0.2, totalCents: Math.round(net * 1.2), paid: age > 20, eventId, createdById: uid.elena });
+    const paid = age > 20;
+    const sent = !paid && category === 'marketing';
+    // The software bill is due 2 days after it, so it shows as Late.
+    const dueAge = sent ? age - 30 : category === 'software' ? age - 2 : age - 14;
+    await db.insert(s.expenses).values({
+      spentOn: isoDate(days(age)),
+      category,
+      description,
+      netCents: net,
+      vatRate: 0.2,
+      totalCents: Math.round(net * 1.2),
+      paid,
+      paidOn: paid ? isoDate(days(Math.max(0, age - 3))) : null,
+      paidVia: paid ? (category === 'travel' ? 'card' : 'bank_transfer') : null,
+      dueOn: paid ? null : isoDate(days(dueAge)),
+      sentAt: sent ? days(Math.max(0, age - 2)) : null,
+      eventId,
+      createdById: uid.elena,
+    });
   }
   await db.insert(s.bankBalances).values({ account: 'UniCredit Bulbank · EUR', balanceOn: isoDate(days(9)), balanceCents: 8_642_310, recordedById: uid.elena });
 
@@ -334,7 +354,7 @@ async function main() {
   console.log('\nSeeded ANANDA demo data.');
   console.log('Sign in with any of these: enter the e-mail, then open the sign-in link from the inbox (Mailpit locally):');
   for (const p of people) console.log(`  ${p.email.padEnd(24)} ${ROLE_NAMES[p.role][0]}`);
-  console.log('Everyone sets up two-step sign-in at their first sign-in: scan the QR code, then confirm a code (000000 works locally).');
+  console.log('Admins and Finance set up two-step sign-in at their first sign-in: scan the QR code, then confirm a code (000000 works locally). Brokers and the warehouse are never asked for a code.');
 }
 
 main().catch((e) => {

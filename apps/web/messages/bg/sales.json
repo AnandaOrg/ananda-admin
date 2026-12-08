@@ -255,7 +255,17 @@
     "unlocksAfterFull": "Отключва се, когато авансът и остатъкът са платени",
     "unlocksRest": "Отключва се, когато остатъкът е платен: {left}",
     "whenDeliveredAfter": "След доставка · падеж 30 дни по-късно",
-    "waitingStockLate": "Чака {flavours} · {purchase}, закъснява с {n, plural, one {# ден} other {# дни}}"
+    "waitingStockLate": "Чака {flavours} · {purchase}, закъснява с {n, plural, one {# ден} other {# дни}}",
+    "short": {
+      "now": "Сега",
+      "stepOf": "Стъпка {n} от {total}",
+      "afterRequest": "След заявката",
+      "afterPayment": "След плащането",
+      "afterNote": "След подписаната разписка",
+      "whenPaidDelivered": "След плащане и доставка",
+      "whenDelivered": "След доставка",
+      "afterDelivery": "30 дни след доставка"
+    }
   },
   "money": {
     "total": "Общо с ДДС",

@@ -60,6 +60,8 @@ export interface RoleDefinition {
 
 // Order of columns: home, sales, customers, collections, purchasing, inventory, warehouse,
 // brokers, events, deal_profit, pnl, expenses, users, settings, audit (PRD §3.1).
+// Two-step sign-in is only for the people who can see IBANs, Admins and Finance (Royi, 7 Dec). Brokers and
+// the warehouse sign in with an e-mail link or Google and are never asked for a code.
 export const ROLE_DEFAULTS: Record<SystemRole, RoleDefinition> = {
   system_admin: {
     key: 'system_admin',
@@ -78,14 +80,14 @@ export const ROLE_DEFAULTS: Record<SystemRole, RoleDefinition> = {
   broker: {
     key: 'broker',
     scope: 'own',
-    twoStepRequired: true,
+    twoStepRequired: false,
     areas: matrix([V, E, E, V, H, H, H, V, V, H, H, H, H, H, H]),
     sensitive: ['see_prices'],
   },
   warehouse: {
     key: 'warehouse',
     scope: 'shipping',
-    twoStepRequired: true,
+    twoStepRequired: false,
     areas: matrix([V, H, H, H, H, H, E, H, H, H, H, H, H, H, H]),
     sensitive: [],
   },

@@ -107,3 +107,21 @@
 .sales-deliv { margin-block-end: var(--space-3); font-variant-numeric: tabular-nums; }
 .sales-tot > span.sales-deliv-head:first-child { color: var(--text); font-weight: 500; }
 .an-banner .sub .sales-late { display: block; margin-top: var(--space-1); font-size: 13px; color: var(--text); }
+
+/* Order flow, left to right (24 Nov design round): the purchase page's Progress circles with a line between them;
+   the current step's form sits in a panel under the row. Logical properties, so Hebrew runs right to left. */
+.sales-hflow { display: grid; gap: var(--space-4); }
+.sales-hsteps { list-style: none; margin: 0; padding: 0; }
+.sales-hsteps .an-hs { position: relative; }
+.sales-hsteps .an-hs:not(:last-child)::after { content: ""; position: absolute; top: calc(var(--space-6) / 2 - 1px); inset-inline-start: calc(var(--space-6) + var(--space-2)); inset-inline-end: calc(var(--space-2) - var(--space-3)); height: 2px; border-radius: var(--radius-full); background: var(--line); }
+.sales-hsteps .an-hs.done:not(:last-child)::after { background: var(--accent-line); }
+.sales-hsteps .an-hs .c .an-ic { width: 14px; height: 14px; }
+.sales-hsteps .an-hs.lock .c { border-color: transparent; background: none; color: var(--text-subtle); }
+.sales-hsteps .an-hs .t { font: 500 14px/20px var(--font-sans); margin-top: var(--space-2); }
+.sales-hsteps .an-hs.lock .t { color: var(--text-muted); }
+.sales-step-panel { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-radius: var(--radius-lg); border: 1px solid var(--line-soft); background: color-mix(in srgb, var(--surface-2) 50%, var(--surface-1)); }
+.sales-step-panel .sp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.sales-step-panel .sp-n { font: 400 12px/16px var(--font-sans); color: var(--text-muted); }
+.sales-step-panel .sp-head b { font: 500 15px/20px var(--font-sans); }
+.sales-step-panel .sp-d { font: 400 13px/18px var(--font-sans); color: var(--text-muted); }
+.sales-step-panel .act { display: grid; gap: var(--space-3); max-width: 560px; }

@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useEffect, useState, type ReactNode } from 'react';
+import { use, useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -168,6 +168,18 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
   const { approve } = useDecision(undefined, true);
   const q = useQuery({ queryKey: ['orders', id], queryFn: () => api.get<OrderDetail>(`/orders/${id}`) });
 
+  // Order flow: the five steps run left to right while the card is at least ~620 px wide (24 Nov design round),
+  // with the current step's form in a panel under the row; narrower (phone, small windows) it's the vertical list.
+  const [flowWide, setFlowWide] = useState(false);
+  const flowRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const check = () => setFlowWide(el.clientWidth >= 620);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   // Confirm payment, inline in step 2.
   const [receivedOn, setReceivedOn] = useState(isoDate());
   const [amountCents, setAmountCents] = useState<number | null>(null);
@@ -287,11 +299,13 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
   const waitPurchase = d.waitingFor.map((w) => w.purchase).filter((p): p is NonNullable<typeof p> => !!p).sort((a, b) => b.daysLate - a.daysLate)[0] ?? null;
   const waitFlavours = d.waitingFor.map((w) => w.flavour.toUpperCase()).join(', ');
 
-  type FlowStep = { title: string; detail: ReactNode; act?: ReactNode };
+  // short: the one line under the step in the horizontal flow (its date when done, what unlocks it when locked).
+  type FlowStep = { title: string; detail: ReactNode; act?: ReactNode; doneShort?: string; lockShort?: string };
   const steps: FlowStep[] = [
     {
       title: t('flow.payment_request'),
       detail: o.requestSentAt ? (corrected ? t('flow.correctedOn', { date: date(o.requestSentAt), corrected: date(corrected.createdAt) }) : t('flow.sentOn', { date: date(o.requestSentAt) })) : t('flow.notSent'),
+      doneShort: o.requestSentAt ? date(o.requestSentAt) : undefined,
       act: can('send_payment_request') ? (
         <div className="act">
           <Button variant="primary" block busy={sendRequest.isPending} onClick={() => sendRequest.mutate(undefined)}>
@@ -312,6 +326,8 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
               return paid ? `${rule} · ${paid}` : rule;
             })(),
       act: can('confirm_payment') ? confirmForm : undefined,
+      doneShort: lastPay ? date(lastPay.receivedOn) : undefined,
+      lockShort: after ? t('flow.short.afterDelivery') : t('flow.short.afterRequest'),
     },
     {
       title: t('flow.send_to_warehouse'),
@@ -332,6 +348,8 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
                   ? t('flow.unlocksRest', { left: money(o.outstandingCents) })
                   : t('flow.unlocksAfterFull')
                 : t('flow.unlocksAfterPayment'),
+      doneShort: o.sentToWarehouseAt ? date(o.sentToWarehouseAt) : undefined,
+      lockShort: after ? t('flow.short.afterRequest') : t('flow.short.afterPayment'),
       act: can('send_to_warehouse') ? (
         <div className="act">
           <Button variant="primary" icon={Truck} block busy={toWarehouse.isPending} onClick={() => toWarehouse.mutate(undefined)}>
@@ -349,10 +367,14 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
     },
     {
       title: t('flow.delivered'),
+      doneShort: o.deliveredAt ? date(o.deliveredAt) : undefined,
+      lockShort: t('flow.short.afterNote'),
       detail: o.deliveredAt ? (o.status === 'delivered_part' || deliveredDoc?.reason ? t('flow.deliveredPart', { date: date(o.deliveredAt) }) : t('flow.deliveredOn', { date: date(o.deliveredAt) })) : o.status === 'at_warehouse' ? t('flow.waitingNote') : t('flow.afterNote'),
     },
     {
       title: t('flow.invoice'),
+      doneShort: invoiceDoc ? date(invoiceDoc.createdAt) : undefined,
+      lockShort: after ? t('flow.short.whenDelivered') : t('flow.short.whenPaidDelivered'),
       detail: invoiceDoc ? t('flow.invoiced', { number: invoiceDoc.number ?? '' }) : o.status === 'delivered' || o.status === 'delivered_part' ? undefined : after ? t('flow.whenDeliveredAfter') : t('flow.whenPaidDelivered'),
       act:
         can('part_outcome') ? (
@@ -374,7 +396,35 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
   ];
   if (after) steps.push(...steps.splice(1, 1)); // the payment comes last
 
-  const flow = (
+  const current = !cancelled && step < steps.length ? steps[step] : null;
+  const flowH = (
+    <div className="sales-hflow">
+      <ol className="an-hsteps sales-hsteps" style={{ ['--n' as string]: steps.length }}>
+        {steps.map((s, i) => {
+          const done = i < step;
+          const now = i === step && !cancelled;
+          return (
+            <li key={i} className={`an-hs ${done ? 'done' : now ? 'now' : 'lock'}`} aria-current={now ? 'step' : undefined}>
+              <span className="c">{done ? <Icon as={Check} size="sm" /> : now ? i + 1 : <Icon as={Lock} size="sm" />}</span>
+              <span className="t">{s.title}</span>
+              <span className="d">{done ? s.doneShort : now ? t('flow.short.now') : s.lockShort}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {current && (current.act || current.detail) && (
+        <div className="sales-step-panel">
+          <div className="sp-head">
+            <span className="sp-n">{t('flow.short.stepOf', { n: step + 1, total: steps.length })}</span>
+            <b>{current.title}</b>
+            {current.detail && <span className="sp-d">{current.detail}</span>}
+          </div>
+          {current.act}
+        </div>
+      )}
+    </div>
+  );
+  const flowV = (
     <ol className="an-steps sales-flow">
       {steps.map((s, i) => {
         const done = i < step;
@@ -390,6 +440,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
       })}
     </ol>
   );
+  const flow = <div ref={flowRef}>{flowWide ? flowH : flowV}</div>;
 
   // ---------- What's in it ----------
   const tier = tierFor(o.totalCartons);

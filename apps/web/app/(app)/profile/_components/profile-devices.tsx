@@ -119,13 +119,16 @@ export function ProfileDevices() {
               <span className={css.sub}>{info.data?.googleLinked ? t('profile.signInGoogle') : t('profile.signInLink')}</span>
             </span>
           </div>
-          <div className={css.row}>
-            <span className={css.lbl}>
-              {t('profile.twoStep')}
-              <span className={css.sub}>{required ? t('profile.twoStepRequired') : t('profile.twoStepOptional')}</span>
-            </span>
-            {u.twoStepEnabled ? <Pill tone="good">{t('profile.on')}</Pill> : <Pill tone="mute">{t('profile.off')}</Pill>}
-          </div>
+          {/* Only Admins and Finance sign in with a code (7 Dec); everyone else has no "second step" row. */}
+          {required && (
+            <div className={css.row}>
+              <span className={css.lbl}>
+                {t('profile.twoStep')}
+                <span className={css.sub}>{t('profile.twoStepRequired')}</span>
+              </span>
+              {u.twoStepEnabled ? <Pill tone="good">{t('profile.on')}</Pill> : <Pill tone="mute">{t('profile.off')}</Pill>}
+            </div>
+          )}
           </div>
         </div>
       </Card>

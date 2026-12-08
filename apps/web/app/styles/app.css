@@ -222,7 +222,6 @@ html[data-theme="light"] select option { background: var(--surface-1); color: va
   .app-side .an-side { align-items: stretch; transition: box-shadow 120ms; }
   .app-side:not(.open) :is(.an-brand > span:last-child, .an-welcome, .an-asof, .an-ni .nlbl, .an-me .who, .an-me > .an-ic, .new-sale span) { display: none; }
   .app-side:not(.open) .an-brand { justify-content: center; padding: var(--space-4) 0 var(--space-2); }
-  .app-side:not(.open) .an-brand .mk { background: none; color: var(--text); font-size: 22px; line-height: 1; box-shadow: none; }
   .app-side:not(.open) .side-scroll { padding: var(--space-1) var(--space-2); }
   .app-side:not(.open) .an-ni { justify-content: center; padding-inline: 0; gap: 0; }
   .app-side:not(.open) .an-ni .ni-dot { position: absolute; top: var(--space-2); inset-inline-end: 10px; margin: 0; }
@@ -261,7 +260,7 @@ html[data-theme="light"] select option { background: var(--surface-1); color: va
   .app .page-head:not(:has(.kick)):not(:has(.pa)), .app-main.is-root .page-head:not(:has(.pa)) { display: none; }
   /* Tab pages (Overview, Orders, Customers, Collections, More, Warehouse): logo bar, then title and day, then actions. */
   .topbar .ptop .pbrand { padding: 0; flex: 1; min-width: 0; gap: var(--space-2); color: var(--text); text-decoration: none; }
-  .topbar .ptop .pbrand b { font: 500 14px/20px var(--font-sans); letter-spacing: .25em; }
+  .topbar .ptop .pbrand { gap: var(--space-3); }
   .app .app-main.tab-root .page-head, .app .app-main.tab-root.is-root .page-head:not(:has(.pa)) { display: grid; }
   .app .app-main.tab-root .page-head .an-phead h1 { display: block; margin: 0; font: 300 28px/34px var(--font-sans); }
   .app .app-main.tab-root .page-head .an-phead .kick { display: none; }

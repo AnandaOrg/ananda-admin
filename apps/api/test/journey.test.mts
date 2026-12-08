@@ -121,6 +121,20 @@ test('two-step sign-in is required for admins before anything else', async () =>
   assert.equal(r.data.code, 'two_step_required');
 });
 
+test('brokers and the warehouse are never asked for a two-step code (only Admins and Finance)', async () => {
+  for (const email of ['ivan@ananda.bg', 'warehouse@ananda.bg']) {
+    const c = new Client();
+    const link = await c.req('POST', '/auth/link', { email });
+    const v = await c.req('POST', '/auth/link/verify', { token: link.data.devToken, device: 'phone' });
+    assert.equal(v.data.twoStep, 'none', email);
+    assert.equal((await c.req('GET', '/home')).status, 200, email);
+  }
+  const f = new Client();
+  const link = await f.req('POST', '/auth/link', { email: 'finance@ananda.bg' });
+  const v = await f.req('POST', '/auth/link/verify', { token: link.data.devToken, device: 'desktop' });
+  assert.notEqual(v.data.twoStep, 'none');
+});
+
 test('a sign-in link works once, and passwords are gone', async () => {
   const c = new Client();
   const link = await c.req('POST', '/auth/link', { email: 'ivan@ananda.bg' });

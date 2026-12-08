@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
-import { bankBalanceSchema, expenseSchema, type ExpenseInput } from '@ananda/shared';
+import { bankBalanceSchema, expensePaidSchema, expenseSchema, type ExpenseInput, type ExpensePaidInput } from '@ananda/shared';
 import { z } from 'zod';
 import { Access, Auth, type AuthContext } from '../common/context';
 import { ZodPipe } from '../common/zod.pipe';
@@ -10,6 +10,7 @@ import { MAX_UPLOAD_BYTES } from '../core/files.service';
 import { MoneyService, type PeriodQuery } from './money.service';
 
 const uuid = new ParseUUIDPipe();
+const STATUS_CSV = { to_pay: 'To pay', sent: 'Sent to pay', late: 'Late', paid: 'Paid' } as const;
 
 /** Multipart fields arrive as strings; turn them into the JSON shape expenseSchema expects. */
 function expenseFromForm(body: Record<string, unknown>): unknown {
@@ -20,6 +21,8 @@ function expenseFromForm(body: Record<string, unknown>): unknown {
     amountNetCents: num(body.amountNetCents),
     vatRate: num(body.vatRate),
     paid: bool(body.paid),
+    paidVia: body.paidVia === '' || body.paidVia === 'null' ? null : body.paidVia,
+    dueOn: body.dueOn === '' || body.dueOn === 'null' ? null : body.dueOn,
     eventId: body.eventId === '' || body.eventId === 'null' ? null : body.eventId,
   };
 }
@@ -91,8 +94,21 @@ export class MoneyController {
     sendCsv(
       res,
       `ANANDA_expenses${range}.csv`,
-      ['Date', 'Month', 'Category', 'Description', 'Amount excl. VAT (EUR)', 'VAT rate', 'Total incl. VAT (EUR)', 'Paid', 'Receipt'],
-      items.map((e) => [e.spentOn, e.spentOn.slice(0, 7), category(e.category), e.description, euros(e.netCents), `${Math.round(Number(e.vatRate) * 100)}%`, euros(e.totalCents), e.paid ? 'Yes' : 'No', e.receiptDocumentId ? 'Yes' : 'No']),
+      ['Date', 'Month', 'Category', 'Description', 'Amount excl. VAT (EUR)', 'VAT rate', 'Total incl. VAT (EUR)', 'Status', 'Due', 'Paid on', 'Paid by', 'Receipt'],
+      items.map((e) => [
+        e.spentOn,
+        e.spentOn.slice(0, 7),
+        category(e.category),
+        e.description,
+        euros(e.netCents),
+        `${Math.round(Number(e.vatRate) * 100)}%`,
+        euros(e.totalCents),
+        STATUS_CSV[e.status],
+        e.dueOn ?? '',
+        e.paidOn ?? '',
+        e.paidVia ? category(e.paidVia) : '',
+        e.receiptDocumentId ? 'Yes' : 'No',
+      ]),
     );
   }
 
@@ -107,8 +123,15 @@ export class MoneyController {
   @Access('edit', 'expenses')
   @Post('expenses/:id/paid')
   @HttpCode(200)
-  markPaid(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
-    return this.money.markPaid(auth, id);
+  markPaid(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(expensePaidSchema)) body: ExpensePaidInput) {
+    return this.money.markPaid(auth, id, body);
+  }
+
+  @Access('edit', 'expenses')
+  @Post('expenses/:id/send-to-pay')
+  @HttpCode(200)
+  sendToPay(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.money.sendExpenseToPay(auth, id);
   }
 
   @Access('edit', 'expenses')

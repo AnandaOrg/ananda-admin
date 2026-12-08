@@ -255,7 +255,17 @@
     "unlocksAfterFull": "נפתח לאחר תשלום המקדמה והיתרה",
     "unlocksRest": "נפתח כשהיתרה משולמת: {left}",
     "whenDeliveredAfter": "לאחר אספקה · לתשלום תוך 30 יום",
-    "waitingStockLate": "ממתין ל־{flavours} · {purchase}, באיחור של {n, plural, one {יום אחד} other {# ימים}}"
+    "waitingStockLate": "ממתין ל־{flavours} · {purchase}, באיחור של {n, plural, one {יום אחד} other {# ימים}}",
+    "short": {
+      "now": "עכשיו",
+      "stepOf": "שלב {n} מתוך {total}",
+      "afterRequest": "אחרי הבקשה",
+      "afterPayment": "אחרי התשלום",
+      "afterNote": "אחרי תעודת המשלוח החתומה",
+      "whenPaidDelivered": "כששולם ונמסר",
+      "whenDelivered": "כשנמסר",
+      "afterDelivery": "30 יום אחרי המסירה"
+    }
   },
   "money": {
     "total": "סה״כ כולל מע״מ",

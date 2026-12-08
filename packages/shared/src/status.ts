@@ -101,5 +101,21 @@ export const REASONS = {
 } as const;
 
 export const EXPENSE_CATEGORIES = ['marketing', 'events', 'travel', 'office', 'software', 'fees', 'salaries', 'other', 'transport', 'rent', 'bank_fees', 'accountant', 'samples'] as const;
+/** How an expense was paid (24 Nov design round). */
+export const EXPENSE_PAID_VIA = ['bank_transfer', 'card', 'cash'] as const;
+export type ExpensePaidVia = (typeof EXPENSE_PAID_VIA)[number];
+/**
+ * An expense's status: To pay (with a due date), Sent to pay (handed to the accountant), Paid, and Late, which
+ * appears by itself once the due date has passed and it still isn't paid. Unpaid = To pay + Sent to pay + Late.
+ */
+export const EXPENSE_STATUSES = ['to_pay', 'sent', 'late', 'paid'] as const;
+export type ExpenseStatus = (typeof EXPENSE_STATUSES)[number];
+export function expenseStatus(e: { paid: boolean; sentAt: Date | string | null; dueOn: string | null }, today: string): ExpenseStatus {
+  if (e.paid) return 'paid';
+  if (e.dueOn && e.dueOn < today) return 'late';
+  return e.sentAt ? 'sent' : 'to_pay';
+}
+export const EXPENSE_STATUS_TONE: Record<ExpenseStatus, StatusTone> = { to_pay: 'warn', sent: 'info', late: 'bad', paid: 'good' };
+
 /** The categories offered in New expense, in this order (older ones stay valid for existing rows). */
 export const EXPENSE_FORM_CATEGORIES = ['marketing', 'transport', 'rent', 'bank_fees', 'accountant', 'samples', 'events', 'other'] as const satisfies readonly (typeof EXPENSE_CATEGORIES)[number][];

@@ -118,8 +118,8 @@ export class AuthGuard implements CanActivate {
         areas: role.areas,
         sensitive: role.sensitive,
         previewing,
-        // Two-step sign-in follows the real role, not the previewed one.
-        twoStepRequired: row.role.twoStepRequired || row.user.totpEnabled,
+        // Two-step sign-in follows the real role, not the previewed one, and only the role.
+        twoStepRequired: row.role.twoStepRequired,
       },
     };
   }

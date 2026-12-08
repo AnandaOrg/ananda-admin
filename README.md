@@ -44,9 +44,10 @@ invitations) lands in Mailpit at http://localhost:8026.
 ### Sign-in
 
 There are no passwords. People sign in with a link we e-mail them (single use, 15 minutes, at most 5
-per person in 15 minutes) or with Google, then enter the code from their authenticator app. Two-step
-sign-in is required for every role (Settings › Bank and sign-in can change that per policy). An invited
-person accepts the invitation from its e-mail, which signs them in, then sets up the authenticator.
+per person in 15 minutes) or with Google. Admins and Finance, who can see IBANs, then enter the code from
+their authenticator app; brokers and the warehouse are never asked for one (decided 7 Dec; Settings › Bank
+and sign-in can change the policy). An invited Admin or Finance person accepts the invitation from its
+e-mail, which signs them in, then sets up the authenticator.
 Google sign-in matches the Google account's verified e-mail to an existing or invited ANANDA account;
 it never creates accounts.
 
@@ -132,11 +133,11 @@ Set `SMETNI_API_KEY` to issue invoices in Smetni. Without it ANANDA numbers its 
 
 ## Client decisions (22 Nov 2026)
 
-- **Sign-in:** an e-mailed link or Google, then the two-step code; no passwords (migration 0005 turns
-  two-step on for every role).
+- **Sign-in:** an e-mailed link or Google, then the two-step code; no passwords. Since 7 Dec the code is
+  only for Admins and Finance (migration 0008); brokers and the warehouse are never asked for one.
 - **Confirming a payment** (and every other action that needs a code: commission payouts, supplier
   payments, rule changes) takes two steps: confirm the form, then enter the two-step code.
-- **Phone:** every tab page has the same top: the logo bar (ANANDA, bell, profile picture), then the page
+- **Phone:** every tab page has the same top: the logo bar (ANANDA, inbox, profile picture), then the page
   title and the day, then the page's buttons. Overview follows it like the others.
 - **Proformas** and every customer document and e-mail that follows the proforma language come in
   English, Bulgarian or Hebrew (right to left). New customers in Israel default to Hebrew.

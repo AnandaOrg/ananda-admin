@@ -255,7 +255,17 @@
     "unlocksAfterFull": "Unlocks after the deposit and the rest are paid",
     "unlocksRest": "Unlocks when the rest is paid: {left}",
     "whenDeliveredAfter": "When delivered · due 30 days later",
-    "waitingStockLate": "Waiting for {flavours} · {purchase}, {n, plural, one {# day} other {# days}} late"
+    "waitingStockLate": "Waiting for {flavours} · {purchase}, {n, plural, one {# day} other {# days}} late",
+    "short": {
+      "now": "Now",
+      "stepOf": "Step {n} of {total}",
+      "afterRequest": "After the request",
+      "afterPayment": "After payment",
+      "afterNote": "After the signed note",
+      "whenPaidDelivered": "When paid and delivered",
+      "whenDelivered": "When delivered",
+      "afterDelivery": "30 days after delivery"
+    }
   },
   "money": {
     "total": "Total incl. VAT",

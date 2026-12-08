@@ -17,7 +17,6 @@ import { LOCALE_COOKIE } from '@/i18n/config';
 import {
   ArrowLeft,
   Banner,
-  Bell,
   CalendarBlank,
   CaretRight,
   Check,
@@ -60,7 +59,7 @@ const LANGS = [
   { key: 'he', short: 'HE', name: 'עברית' },
 ] as const;
 
-/** Pages on the phone tab bar: they get the bell and the profile picture; every other page gets a back button. */
+/** Pages on the phone tab bar: they get the inbox and the profile picture; every other page gets a back button. */
 const TAB_ROOTS = ['/home', '/sales', '/customers', '/collections', '/warehouse', '/warehouse/delivered', '/warehouse/count', '/more'];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -334,9 +333,9 @@ function Shell({ children }: { children: ReactNode }) {
       >
         <div className="an-side">
           <Link href="/home" className="an-brand">
-            <span className="mk">A</span>
+            <span className="mk" aria-hidden />
             <span>
-              <b>ANANDA</b>
+              <span className="wm" role="img" aria-label="ANANDA" />
               <span>{t('brandLine')}</span>
             </span>
           </Link>
@@ -425,7 +424,7 @@ function Shell({ children }: { children: ReactNode }) {
               </span>
             ))}
           </nav>
-          {/* phone: back + title, or title + bell + profile picture */}
+          {/* phone: back + title, or title + inbox + profile picture */}
           <div className="ptop only-phone">
             {!isRoot && (
               <Link href={backHref} className="an-iconbtn back" aria-label={t('back')}>
@@ -435,8 +434,8 @@ function Shell({ children }: { children: ReactNode }) {
             {isRoot ? (
               // Tab pages: the logo bar; the title, the day and the actions follow in the page (PageHeader).
               <Link href={isWarehouse ? '/warehouse' : '/home'} className="an-brand pbrand" aria-label="ANANDA">
-                <span className="mk">A</span>
-                <b>ANANDA</b>
+                <span className="mk" aria-hidden />
+                <span className="wm" aria-hidden />
               </Link>
             ) : (
               <span className="t">{phoneTitle}</span>
@@ -444,7 +443,7 @@ function Shell({ children }: { children: ReactNode }) {
             {isRoot && (
               <>
                 <button type="button" className="an-bell" aria-label={unread ? `${t('notifications.title')}, ${unread}` : t('notifications.title')} onClick={() => setLayer('nt')}>
-                  <Icon as={Bell} />
+                  <Icon as={Tray} />
                   {unread > 0 && <span className="bd">{unread > 99 ? '99+' : unread}</span>}
                 </button>
                 <button type="button" className="an-av-btn" aria-label={t('profile')} onClick={() => setLayer('me')}>
