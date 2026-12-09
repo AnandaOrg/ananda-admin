@@ -26,6 +26,7 @@ export interface Movement {
   purchaseId: string | null;
   purchaseNumber: string | null;
   eventName: string | null;
+  warehouseName: string | null;
 }
 
 /** FR-INV-5: every change to stock, newest first (when, flavour, units ±, why, by). */
@@ -74,6 +75,12 @@ export function Movements() {
         return t.rich('movements.why.fromEvent', { ev: () => ev });
       case 'event_sale':
         return t.rich('movements.why.eventSale', { ev: () => ev });
+      case 'transfer': {
+        // Moved between warehouses: one row leaves the source, one arrives at the destination.
+        const w = <bdi>{m.warehouseName}</bdi>;
+        const base = m.units < 0 ? t.rich('movements.why.movedOut', { wh: () => w }) : t.rich('movements.why.movedIn', { wh: () => w });
+        return m.note ? <>{base} · {m.note}</> : base;
+      }
       default: {
         // Adjustments: the reason, then the note (a count adjustment notes which count it came from).
         const parts = [reason(m) ?? t('kinds.adjustment'), m.note].filter(Boolean);

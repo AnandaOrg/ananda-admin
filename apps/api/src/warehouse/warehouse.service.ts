@@ -2,13 +2,13 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { FLAVOURS, UNITS_PER_CARTON, type CartonsByFlavour, type Flavour } from '@ananda/shared';
 import { InjectDb, type Db } from '../db/db.module';
-import { customers, documents, orderLines, orders, stockCounts, users } from '../db/schema';
+import { customers, documents, orderLines, orders, stockCounts, users, warehouses } from '../db/schema';
 import { AuditService } from '../core/audit.service';
 import { FilesService } from '../core/files.service';
 import { NotifyService } from '../core/notify.service';
 import { SettingsService } from '../core/settings.service';
 import { StockService } from '../core/stock.service';
-import { orderScope } from '../core/scope';
+import { orderScope, ownWarehouse } from '../core/scope';
 import type { AuthContext } from '../common/context';
 import { OrdersService } from '../orders/orders.service';
 
@@ -19,6 +19,8 @@ export interface ShipLine {
   flavour: Flavour;
   cartons: number;
   units: number;
+  /** Best-before dates to pick, oldest first (stock goes out oldest date first). */
+  bestBefore: string[];
 }
 
 /**
@@ -39,6 +41,9 @@ export interface ShipCard {
   redelivery: boolean;
   /** Part of it was delivered already; what is left here is the rest. */
   partDelivered: boolean;
+  /** Ships from (9 Dec 2026). */
+  warehouseId: string;
+  warehouseName: string;
   lines: ShipLine[];
   totalCartons: number;
   totalUnits: number;
@@ -63,7 +68,8 @@ export class WarehouseService {
   ) {}
 
   /** Orders in the given statuses, with remaining cartons per flavour (cartons − delivered). */
-  private async cards(auth: AuthContext, statuses: ('at_warehouse' | 'ready_to_send')[]): Promise<ShipCard[]> {
+  private async cards(auth: AuthContext, statuses: ('at_warehouse' | 'ready_to_send')[], warehouseId?: string): Promise<ShipCard[]> {
+    const main = await this.stock.mainWarehouseId();
     const rows = await this.db
       .select({
         id: orders.id,
@@ -78,23 +84,26 @@ export class WarehouseService {
         registeredAddress: customers.registeredAddress,
         contactName: customers.contactName,
         phone: customers.phone,
+        warehouseId: sql<string>`coalesce(${orders.warehouseId}, ${main}::uuid)`,
       })
       .from(orders)
       .innerJoin(customers, eq(customers.id, orders.customerId))
-      .where(and(inArray(orders.status, statuses), orderScope(auth)))
+      .where(and(inArray(orders.status, statuses), orderScope(auth), warehouseId ? sql`coalesce(${orders.warehouseId}, ${main}::uuid) = ${warehouseId}::uuid` : undefined))
       .orderBy(asc(orders.sentToWarehouseAt), asc(orders.paidAt), asc(orders.number));
     if (!rows.length) return [];
     const lines = await this.db
       .select({ orderId: orderLines.orderId, flavour: orderLines.flavour, cartons: orderLines.cartons, delivered: orderLines.deliveredCartons })
       .from(orderLines)
       .where(inArray(orderLines.orderId, rows.map((r) => r.id)));
+    const names = new Map((await this.db.select({ id: warehouses.id, name: warehouses.name }).from(warehouses)).map((w) => [w.id, w.name]));
+    const picks = await this.stock.pickDates(this.db, rows.map((r) => r.id));
     const now = Date.now();
     return rows.map((r) => {
       const own = FLAVOURS.flatMap((f) => {
         const l = lines.find((x) => x.orderId === r.id && x.flavour === f);
         if (!l) return [];
         const cartons = l.cartons - (l.delivered ?? 0);
-        return cartons > 0 ? [{ flavour: f, cartons, units: cartons * UNITS_PER_CARTON }] : [];
+        return cartons > 0 ? [{ flavour: f, cartons, units: cartons * UNITS_PER_CARTON, bestBefore: picks.get(r.id)?.[f] ?? [] }] : [];
       });
       const totalCartons = own.reduce((s, l) => s + l.cartons, 0);
       const since = r.sentAt ?? r.paidAt;
@@ -111,6 +120,8 @@ export class WarehouseService {
         waitingDays: since ? Math.max(0, Math.floor((now - since.getTime()) / DAY)) : 0,
         redelivery: r.outcome === 'redeliver',
         partDelivered: lines.some((x) => x.orderId === r.id && (x.delivered ?? 0) > 0),
+        warehouseId: r.warehouseId,
+        warehouseName: names.get(r.warehouseId) ?? '',
         lines: own,
         totalCartons,
         totalUnits: totalCartons * UNITS_PER_CARTON,
@@ -126,7 +137,8 @@ export class WarehouseService {
    * Every delivery with its signed note, newest first (FR-WH-5). One row per signed note, so a part
    * delivery and the delivery of the rest are two rows.
    */
-  async delivered(auth: AuthContext, period?: string) {
+  async delivered(auth: AuthContext, period?: string, warehouseId?: string) {
+    const main = warehouseId ? await this.stock.mainWarehouseId() : null;
     const from = period === 'this_month' ? monthStart() : period === 'last_month' ? new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1) : undefined;
     const to = period === 'last_month' ? monthStart() : undefined;
     const notes = await this.db
@@ -144,7 +156,7 @@ export class WarehouseService {
       .from(documents)
       .innerJoin(orders, eq(orders.id, documents.orderId))
       .innerJoin(customers, eq(customers.id, orders.customerId))
-      .where(and(eq(documents.type, 'delivery_note'), orderScope(auth)))
+      .where(and(eq(documents.type, 'delivery_note'), orderScope(auth), warehouseId ? sql`coalesce(${orders.warehouseId}, ${main}::uuid) = ${warehouseId}::uuid` : undefined))
       .orderBy(asc(documents.createdAt));
     if (!notes.length) return [];
     const ids = [...new Set(notes.map((n) => n.orderId))];
@@ -185,12 +197,14 @@ export class WarehouseService {
       .slice(0, 300);
   }
 
-  /** Admin desktop overview (FR-WH-1): to ship, every signed note, the last count. */
-  async overview(auth: AuthContext) {
-    const [toShip, delivered, last, company] = await Promise.all([this.toShip(auth), this.delivered(auth), this.lastCount(auth), this.settings.get('company')]);
+  /** Admin desktop overview (FR-WH-1): one warehouse at a time (9 Dec 2026), its orders to ship, signed notes and last count. */
+  async overview(auth: AuthContext, warehouseId?: string) {
+    const w = await this.stock.warehouse(this.db, warehouseId);
+    const [toShip, delivered, last] = await Promise.all([this.cards(auth, ['at_warehouse'], w.id), this.delivered(auth, undefined, w.id), this.lastCount(auth, w.id)]);
     const start = monthStart();
     return {
-      site: company.city || null,
+      site: w.name,
+      warehouse: { id: w.id, name: w.name, isMain: w.isMain },
       tiles: {
         toShipOrders: toShip.length,
         toShipNumbers: toShip.map((o) => o.number),
@@ -204,11 +218,12 @@ export class WarehouseService {
   }
 
   /** When the last count was sent. Admins also see how far off it was; the warehouse never does. */
-  async lastCount(auth: AuthContext) {
+  async lastCount(auth: AuthContext, warehouseId?: string) {
     const [row] = await this.db
       .select({ id: stockCounts.id, at: stockCounts.createdAt, by: users.name, cartons: stockCounts.cartons, expected: stockCounts.expectedCartons, reconciledAt: stockCounts.reconciledAt })
       .from(stockCounts)
       .leftJoin(users, eq(users.id, stockCounts.countedById))
+      .where((warehouseId ?? ownWarehouse(auth)) ? eq(stockCounts.warehouseId, (warehouseId ?? ownWarehouse(auth))!) : undefined)
       .orderBy(desc(stockCounts.createdAt))
       .limit(1);
     if (!row) return null;
@@ -300,13 +315,15 @@ export class WarehouseService {
    * Blind stock count (FR-WH-6): the warehouse enters full cartons; the expected figures are
    * computed here from the stock ledger and never sent back to the warehouse.
    */
-  async sendCount(auth: AuthContext, cartons: CartonsByFlavour) {
+  async sendCount(auth: AuthContext, cartons: CartonsByFlavour, warehouseId?: string) {
     const counted = Object.fromEntries(FLAVOURS.map((f) => [f, cartons[f] ?? 0])) as Record<Flavour, number>;
     const row = await this.db.transaction(async (tx) => {
-      const inStock = await this.stock.inStock(tx);
+      // A warehouse team member tied to one warehouse always counts that one.
+      const w = await this.stock.warehouse(tx, ownWarehouse(auth) ?? warehouseId);
+      const inStock = await this.stock.inStock(tx, null, w.id);
       const expected = Object.fromEntries(FLAVOURS.map((f) => [f, Math.floor(inStock[f] / UNITS_PER_CARTON)])) as Record<Flavour, number>;
-      const [count] = await tx.insert(stockCounts).values({ countedById: auth.user.id, cartons: counted, expectedCartons: expected }).returning({ id: stockCounts.id, createdAt: stockCounts.createdAt });
-      await this.audit.log(auth, { category: 'stock', action: 'stock_count_sent', recordType: 'stock_count', recordId: count.id, meta: { cartons: counted } }, tx);
+      const [count] = await tx.insert(stockCounts).values({ warehouseId: w.id, countedById: auth.user.id, cartons: counted, expectedCartons: expected }).returning({ id: stockCounts.id, createdAt: stockCounts.createdAt });
+      await this.audit.log(auth, { category: 'stock', action: 'stock_count_sent', recordType: 'stock_count', recordId: count.id, recordLabel: w.name, meta: { cartons: counted, warehouse: w.name } }, tx);
       const total = FLAVOURS.reduce((s, f) => s + counted[f], 0);
       await this.notify.send('stock_count', { roles: ['system_admin', 'admin'] }, { name: auth.user.name, total }, '/inventory?tab=counts', tx);
       return count;

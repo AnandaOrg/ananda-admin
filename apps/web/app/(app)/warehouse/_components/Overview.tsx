@@ -8,7 +8,8 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useFmt } from '@/lib/format';
 import { useSession } from '@/lib/session';
-import { Card, EmptyState, ErrorState, Eye, Icon, KpiTile, ListCard, PageHeader, PageSkeleton, Pill, Table, Truck, UserPlus, type Column } from '@/components/ui';
+import { Button, Card, EmptyState, ErrorState, Eye, Icon, KeyValue, KpiTile, ListCard, PageHeader, PageSkeleton, Pill, Plus, Table, Truck, UploadSimple, UserPlus, type Column } from '@/components/ui';
+import { AddWarehouseSheet, ContractSheet, WarehouseChips, WarehousePicker, useCanManageWarehouses, useWarehouses, type WarehouseInfo } from '@/components/warehouses';
 import { NoteViewSheet } from './DeliverySheets';
 import { useWhen } from './ToShip';
 import { daysAgo, type DeliveredRow, type WarehouseOverview } from './types';
@@ -33,19 +34,74 @@ export function Overview() {
   const { canEdit, readOnly } = useSession();
   const when = useWhen(true);
   const [view, setView] = useState<DeliveredRow | null>(null);
-  const q = useQuery({ queryKey: ['warehouse', 'overview'], queryFn: () => api.get<WarehouseOverview>('/warehouse') });
+  // 9 Dec 2026: one warehouse at a time, its contract, and Add warehouse.
+  const [wh, setWh] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [contractFor, setContractFor] = useState<WarehouseInfo | null>(null);
+  const manage = useCanManageWarehouses();
+  const sites = useWarehouses();
+  const q = useQuery({ queryKey: ['warehouse', 'overview', wh], queryFn: () => api.get<WarehouseOverview>(`/warehouse${wh ? `?warehouse=${wh}` : ''}`) });
 
   if (q.isLoading) return <PageSkeleton />;
   if (q.error || !q.data) return <ErrorState error={q.error} retry={() => q.refetch()} />;
   const d = q.data;
   const last = d.tiles.lastCount;
-  const kicker = d.site ? t('site', { city: d.site }) : t('siteNone');
-  const header = <PageHeader crumbs={[{ label: tc('nav.warehouse') }]} kicker={kicker} title={t('title')} />;
+  const site = sites.data?.find((w) => w.id === d.warehouse.id) ?? null;
+  const kicker = d.warehouse.isMain ? t('sites.kickerMain', { name: d.warehouse.name }) : t('sites.kickerOther', { name: d.warehouse.name });
+  const header = (
+    <PageHeader
+      crumbs={[{ label: tc('nav.warehouse') }]}
+      kicker={kicker}
+      title={t('title')}
+      actions={
+        <span className="row wrap">
+          <WarehousePicker value={d.warehouse.id} onChange={setWh} onAdd={manage ? () => setAdding(true) : undefined} />
+          {manage && (
+            <Button size="sm" icon={Plus} onClick={() => setAdding(true)}>
+              {t('sites.add')}
+            </Button>
+          )}
+          <Link href="/warehouse?view=phone" className="an-btn secondary sm">
+            <Icon as={Truck} size="sm" />
+            {t('sites.phoneView')}
+          </Link>
+        </span>
+      }
+    />
+  );
+  const sheets = (
+    <>
+      <NoteViewSheet row={view} onClose={() => setView(null)} />
+      {manage && <AddWarehouseSheet open={adding} onClose={() => setAdding(false)} onAdded={setWh} />}
+      {manage && <ContractSheet open={!!contractFor} onClose={() => setContractFor(null)} warehouse={contractFor} />}
+    </>
+  );
+  const contract = site && <ContractCard w={site} onUpload={manage ? () => setContractFor(site) : undefined} />;
+
+  if (d.toShip.length === 0 && d.delivered.length === 0 && !d.warehouse.isMain) {
+    return (
+      <div className="page">
+        {header}
+        <WarehouseChips value={d.warehouse.id} onChange={setWh} />
+        <div className="kpis" style={{ ['--n' as string]: 3 }}>
+          <KpiTile label={t('tiles.toShip')} value="0" sub={t('tiles.nothingWaiting')} />
+          <KpiTile label={t('tiles.delivered')} value="0" sub={t('tiles.noneYet')} />
+          <KpiTile label={t('tiles.lastCount')} value={last ? dateShort(last.at) : t('tiles.noCount')} sub={t('tiles.noCountSub')} />
+        </div>
+        {contract}
+        <Card>
+          <EmptyState icon={Truck} title={t('sites.nothingShips', { name: d.warehouse.name })} text={t('sites.nothingShipsText')} />
+        </Card>
+        {sheets}
+      </div>
+    );
+  }
 
   if (d.toShip.length === 0 && d.delivered.length === 0) {
     return (
       <div className="page">
         {header}
+        {contract}
         <Card>
           <EmptyState
             icon={Truck}
@@ -61,6 +117,7 @@ export function Overview() {
             }
           />
         </Card>
+        {sheets}
       </div>
     );
   }
@@ -126,6 +183,8 @@ export function Overview() {
         />
       </div>
 
+      {contract}
+
       <Card flush className="only-wide">
         <Table columns={columns} rows={rows} rowKey={(r) => r.key} picker={{ id: 'warehouse', locked: ['order', 'status', 'note'], defaults: ['when', 'cartons'], priority: ['when', 'cartons', 'to'] }} onRow={(r) => router.push(`/sales/${r.orderId}`)} />
         <div className={`body-sm muted ${css.strip}`}>
@@ -149,7 +208,68 @@ export function Overview() {
           />
         ))}
       </div>
-      <NoteViewSheet row={view} onClose={() => setView(null)} />
+      {sheets}
     </div>
+  );
+}
+
+/** Warehouse and contract (prototype 9 Dec): who runs it, where it is, who to call, and the signed contract. */
+function ContractCard({ w, onUpload }: { w: WarehouseInfo; onUpload?: () => void }) {
+  const t = useTranslations('warehouse');
+  const { date } = useFmt();
+  const c = w.contract;
+  const dash = '—';
+  return (
+    <Card
+      title={t('sites.cardTitle')}
+      action={
+        c && onUpload ? (
+          <Button size="sm" icon={UploadSimple} onClick={onUpload}>
+            {t('sites.replaceContract')}
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className={css.contract}>
+        <KeyValue
+          items={[
+            [t('sites.operator'), w.operator || dash],
+            [t('sites.address'), w.address || dash],
+            [t('sites.contact'), w.contactName || w.contactPhone ? [w.contactName, w.contactPhone && <bdi key="p">{w.contactPhone}</bdi>].filter(Boolean).reduce<React.ReactNode[]>((a, x, i) => (i ? [...a, ' · ', x] : [x]), []) : dash],
+            [t('sites.usedFor'), w.usedFor || dash],
+          ]}
+        />
+        {c ? (
+          <KeyValue
+            items={[
+              [
+                t('sites.contract'),
+                <span key="f" className="row tight">
+                  <bdi>{c.fileName ?? t('sites.contractFile')}</bdi>
+                  <a className="an-iconbtn" href={`/api/documents/${c.documentId}/file`} target="_blank" rel="noreferrer" aria-label={`${t('sites.viewContract')} · ${w.name}`}>
+                    <Icon as={Eye} size="sm" />
+                  </a>
+                </span>,
+              ],
+              [t('sites.signedOn'), c.signedOn ? date(c.signedOn) : dash],
+              [t('sites.renewsOn'), c.renewsOn ? date(c.renewsOn) : dash],
+              [t('sites.fees'), c.fees || dash],
+            ]}
+          />
+        ) : (
+          <div className="stack tight">
+            <span className="body-strong">{t('sites.noContract')}</span>
+            <span className="body-sm muted">{t('sites.noContractText')}</span>
+            {onUpload && (
+              <span>
+                <Button size="sm" variant="primary" icon={UploadSimple} onClick={onUpload}>
+                  {t('sites.uploadContract')}
+                </Button>
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    </Card>
   );
 }

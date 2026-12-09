@@ -50,6 +50,8 @@ const S: Record<string, Record<string, string | number>> = {
   commission_sent: { amountCents: 50000 },
   broker_setup_done: { admin: 'Maya' },
   event: { event: 'Wine Expo', startsOn: '2026-12-03', endsOn: '2026-12-05', place: 'Sofia' },
+  event_answer: { broker: 'Ivan Kolev', event: 'Wine Expo', accepted: 'yes' },
+  event_removed: { event: 'Wine Expo', message: 'We need fewer people at the stand this time', hasMessage: 'yes' },
   customer_assigned: { customer: 'Vino Bar' },
   customer_assigned_until: { customer: 'Vino Bar', until: '2027-05-15' },
   customer_moved: { customer: 'Vino Bar', broker: 'Petya', hasBroker: 'yes' },

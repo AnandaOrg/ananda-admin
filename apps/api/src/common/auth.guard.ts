@@ -105,6 +105,7 @@ export class AuthGuard implements CanActivate {
         language: row.user.language,
         roleId: row.user.roleId,
         totpEnabled: row.user.totpEnabled,
+        warehouseId: row.user.warehouseId,
       },
       sessionId: row.session.id,
       device: row.session.device,

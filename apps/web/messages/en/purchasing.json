@@ -81,7 +81,9 @@
     "noSupplier": {
       "title": "No approved supplier",
       "text": "Add a supplier and approve it for the flavours it makes, then come back to order."
-    }
+    },
+    "deliverTo": "Deliver to",
+    "mainWarehouse": "{name} · main warehouse"
   },
   "detail": {
     "orderedOn": "ordered {date}",
@@ -93,7 +95,8 @@
     "costsBeforeVat": "Costs, before VAT",
     "waiting": "Waiting on it",
     "allocate": "Allocate",
-    "documents": "Documents"
+    "documents": "Documents",
+    "deliverTo": "to {name}"
   },
   "steps": {
     "ordered": "Ordered",
@@ -371,5 +374,17 @@
       "notApprovedHelp": "Only approved suppliers can be chosen for purchases or be a default.",
       "thenPick": "It can then be picked in New purchase."
     }
+  },
+  "bestBefore": {
+    "title": "Best-before dates",
+    "sub": "The best-before date printed on each flavour's cartons in this delivery.",
+    "note": "Inventory sells the oldest dates first: the warehouse is told which date to pick. Reminders before a date runs out are still to be decided.",
+    "cta": "Save best-before dates",
+    "done": "Best-before dates saved.",
+    "add": "Add best-before dates",
+    "edit": "Edit best-before dates",
+    "line": "Best before {date}",
+    "none": "No best-before date yet",
+    "onArrival": "Best-before date added on arrival"
   }
 }

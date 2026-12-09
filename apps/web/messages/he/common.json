@@ -407,6 +407,14 @@
       "title": "הוזמנת אל {event}",
       "body": "{startsOn} – {endsOn}, {place}"
     },
+    "event_answer": {
+      "title": "{broker} {accepted, select, yes {אישר/ה את ההזמנה ל-} other {דחה/תה את ההזמנה ל-}}{event}",
+      "body": "{accepted, select, yes {ימכור/תמכור בדוכן.} other {כבר לא באירוע.}}"
+    },
+    "event_removed": {
+      "title": "את/ה כבר לא ב-{event}",
+      "body": "{hasMessage, select, yes {{message}} other {מה שכבר מכרת שם נשאר בעמלה שלך.}}"
+    },
     "customer_assigned": {
       "title": "{customer} שלך עכשיו",
       "body": "נוסף על ידי מנהל. אפשר להתחיל מכירה."

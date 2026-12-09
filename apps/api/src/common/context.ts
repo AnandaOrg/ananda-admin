@@ -8,6 +8,8 @@ export interface AuthUser {
   language: string;
   roleId: string;
   totpEnabled: boolean;
+  /** Warehouse team: the one warehouse they work in (null = every warehouse). */
+  warehouseId: string | null;
 }
 
 export interface AuthContext {

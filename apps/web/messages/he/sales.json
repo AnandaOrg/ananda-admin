@@ -265,7 +265,8 @@
       "whenPaidDelivered": "כששולם ונמסר",
       "whenDelivered": "כשנמסר",
       "afterDelivery": "30 יום אחרי המסירה"
-    }
+    },
+    "shippedFrom": "מ-{name}."
   },
   "money": {
     "total": "סה״כ כולל מע״מ",
@@ -488,5 +489,15 @@
     "entered": "הוזן ב-Smetni",
     "enteredDone": "סומן כהוזן ב-Smetni",
     "inSmetni": "ב-Smetni"
+  },
+  "shipsFrom": {
+    "label": "נשלח מ",
+    "allIn": "{name} · כל {n} הקרטונים במלאי",
+    "missing": "{name} · {n, plural, one {חסר קרטון אחד} other {חסרים # קרטונים}}",
+    "short": "ב-{name} אין מהקרטונים האלה. העבירו לשם מלאי קודם, או שלחו מ-{other}.",
+    "shortNone": "ב-{name} חסרים מהקרטונים האלה. העבירו לשם מלאי קודם.",
+    "cta": "שליחה למחסן {name}",
+    "none": "{name} · אין מהם במלאי",
+    "shortSome": "ב-{name} חסרים מהקרטונים האלה. העבירו לשם מלאי קודם, או שלחו מ-{other}."
   }
 }

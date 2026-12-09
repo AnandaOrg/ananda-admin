@@ -12,10 +12,19 @@ export function orderScope(auth: AuthContext): SQL | undefined {
     case 'own':
       return eq(orders.brokerId, auth.user.id);
     case 'shipping':
-      return inArray(orders.status, ['at_warehouse', 'delivered', 'delivered_part', 'invoiced']);
+      // A warehouse team member tied to one warehouse sees only the orders that ship from it.
+      return and(
+        inArray(orders.status, ['at_warehouse', 'delivered', 'delivered_part', 'invoiced']),
+        auth.user.warehouseId ? sql`coalesce(${orders.warehouseId}, (select id from warehouses where is_main)) = ${auth.user.warehouseId}::uuid` : undefined,
+      );
     default:
       return undefined;
   }
+}
+
+/** The warehouse a warehouse team member works in, or null when they (or the user) are not tied to one. */
+export function ownWarehouse(auth: AuthContext): string | null {
+  return auth.perms.scope === 'shipping' ? auth.user.warehouseId : null;
 }
 
 /** Brokers also see customers that are free to claim, so they can claim them. */

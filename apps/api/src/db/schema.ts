@@ -1,6 +1,6 @@
 // Database schema. Money is stored in integer cents; unit costs that can carry fractions of a
 // cent (landed cost) use numeric. Each table maps to an entity in PRD §9.
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   date,
@@ -50,6 +50,8 @@ export const movementKindEnum = pgEnum('movement_kind', [
   'event_out',
   'event_in',
   'event_sale',
+  /** Cartons moved from one warehouse to another (9 Dec 2026): −units at the source, +units at the destination. */
+  'transfer',
 ]);
 
 // ---------- People and access ----------
@@ -85,6 +87,8 @@ export const users = pgTable('users', {
   inviteTokenHash: text('invite_token_hash'),
   inviteExpiresAt: ts('invite_expires_at'),
   invitedById: uuid('invited_by_id'),
+  /** Warehouse team members tied to one warehouse see only its orders and counts; null = every warehouse. */
+  warehouseId: uuid('warehouse_id'),
   lastSignInAt: ts('last_sign_in_at'),
   createdAt: createdAt(),
 });
@@ -172,6 +176,31 @@ export const customerContacts = pgTable('customer_contacts', {
   createdAt: createdAt(),
 });
 
+/**
+ * Where stock is kept (9 Dec 2026): the main warehouse (Sofia) and any others, such as a seasonal one in
+ * Varna. Stock, purchases (Deliver to), orders (Ships from) and stock counts each belong to one warehouse.
+ * Exactly one is the main warehouse: orders that have not been sent yet ship from it.
+ */
+export const warehouses = pgTable(
+  'warehouses',
+  {
+    id: pk(),
+    name: text('name').notNull(),
+    isMain: boolean('is_main').notNull().default(false),
+    operator: text('operator'),
+    address: text('address'),
+    contactName: text('contact_name'),
+    contactPhone: text('contact_phone'),
+    usedFor: text('used_for'),
+    contractSignedOn: date('contract_signed_on'),
+    contractRenewsOn: date('contract_renews_on'),
+    contractFees: text('contract_fees'),
+    createdById: uuid('created_by_id'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('warehouses_main_uq').on(t.isMain).where(sql`${t.isMain}`)],
+);
+
 export const events = pgTable('events', {
   id: pk(),
   name: text('name').notNull(),
@@ -182,6 +211,8 @@ export const events = pgTable('events', {
   /** Who sells at the event (Royi A13): brokers with commission, or ANANDA staff with none. */
   sellers: text('sellers').$type<'brokers' | 'staff'>().notNull().default('brokers'),
   brokerIds: jsonb('broker_ids').$type<string[]>().notNull().default([]),
+  /** Brokers invited who have not answered yet (9 Dec 2026: "Invited · waiting for their answer"). */
+  pendingBrokerIds: jsonb('pending_broker_ids').$type<string[]>().notNull().default([]),
   createdById: uuid('created_by_id'),
   createdAt: createdAt(),
 });
@@ -194,6 +225,8 @@ export const orders = pgTable(
     customerId: uuid('customer_id').references(() => customers.id),
     brokerId: uuid('broker_id').notNull().references(() => users.id),
     eventId: uuid('event_id').references(() => events.id),
+    /** Ships from (9 Dec 2026): set when the order is sent to a warehouse; until then it is the main warehouse. */
+    warehouseId: uuid('warehouse_id').references(() => warehouses.id),
     status: orderStatusEnum('status').notNull().default('draft'),
     totalCartons: integer('total_cartons').notNull().default(0),
     totalUnits: integer('total_units').notNull().default(0),
@@ -288,6 +321,8 @@ export const documents = pgTable(
     purchaseId: uuid('purchase_id'),
     // Supplier contracts and price lists (Purchasing → Suppliers).
     supplierId: uuid('supplier_id'),
+    // The warehouse's signed storage contract (Warehouse & shipments).
+    warehouseId: uuid('warehouse_id'),
     customerId: uuid('customer_id').references(() => customers.id),
     referencesDocumentId: uuid('references_document_id'),
     supersededById: uuid('superseded_by_id'),
@@ -344,6 +379,8 @@ export const purchases = pgTable('purchases', {
   id: pk(),
   number: text('number').notNull().unique(),
   supplierId: uuid('supplier_id').notNull().references(() => suppliers.id),
+  /** Deliver to (9 Dec 2026): the goods go into this warehouse's stock when received. */
+  warehouseId: uuid('warehouse_id').notNull().references(() => warehouses.id),
   status: purchaseStatusEnum('status').notNull().default('ordered'),
   orderedOn: date('ordered_on').notNull(),
   expectedOn: date('expected_on').notNull(),
@@ -369,6 +406,8 @@ export const purchaseLines = pgTable('purchase_lines', {
   units: integer('units').notNull(),
   unitPriceCents: numeric('unit_price_cents', { precision: 12, scale: 4, mode: 'number' }).notNull(),
   unitsReceived: integer('units_received'),
+  /** The best-before date printed on this flavour's cartons in the delivery (9 Dec 2026). */
+  bestBeforeOn: date('best_before_on'),
 });
 
 export const shipments = pgTable('shipments', {
@@ -435,16 +474,24 @@ export const stockMovements = pgTable(
     reason: text('reason'),
     note: text('note'),
     eventId: uuid('event_id').references(() => events.id),
+    /** The warehouse the units are at (or, for event rows, the warehouse they came from or go back to). */
+    warehouseId: uuid('warehouse_id').notNull().references(() => warehouses.id),
+    /**
+     * The best-before date of the cartons this row brings in (a purchase receipt or a transfer in) or takes
+     * out of a warehouse by transfer. Stock goes out oldest date first (StockService.lots).
+     */
+    bestBeforeOn: date('best_before_on'),
     orderId: uuid('order_id').references(() => orders.id),
     purchaseId: uuid('purchase_id').references(() => purchases.id),
     byId: uuid('by_id'),
     createdAt: createdAt(),
   },
-  (t) => [index('stock_flavour_idx').on(t.flavour), index('stock_event_idx').on(t.eventId)],
+  (t) => [index('stock_flavour_idx').on(t.flavour), index('stock_event_idx').on(t.eventId), index('stock_warehouse_idx').on(t.warehouseId)],
 );
 
 export const stockCounts = pgTable('stock_counts', {
   id: pk(),
+  warehouseId: uuid('warehouse_id').notNull().references(() => warehouses.id),
   countedById: uuid('counted_by_id').notNull(),
   cartons: jsonb('cartons').$type<Record<string, number>>().notNull(),
   expectedCartons: jsonb('expected_cartons').$type<Record<string, number>>().notNull(),

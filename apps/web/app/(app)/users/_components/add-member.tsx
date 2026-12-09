@@ -11,6 +11,7 @@ import { useSession } from '@/lib/session';
 import { ActionError, Button, Pill, Select, Sheet, TextField } from '@/components/ui';
 import { useRoleText, type RoleSummary } from './shared';
 import css from '../users.module.css';
+import { useWarehouses } from '@/components/warehouses';
 
 type Tone = 'friendly' | 'short' | 'formal';
 const TONES: Tone[] = ['friendly', 'short', 'formal'];
@@ -42,6 +43,10 @@ export function AddMemberSheet({ open, onClose, roles, validityDays }: { open: b
 
   const sorted = useMemo(() => [...roles].sort((a, b) => (a.isSystem === b.isSystem ? ORDER.indexOf(a.baseRole) - ORDER.indexOf(b.baseRole) : a.isSystem ? -1 : 1)), [roles]);
   const role = roles.find((r) => r.id === roleId);
+  // Warehouse team (9 Dec 2026): which warehouse they work in, once there is more than one.
+  const sites = useWarehouses(open).data ?? [];
+  const [whId, setWhId] = useState('');
+  const wt = useTranslations('warehouse');
   const first = name.trim().split(/\s+/)[0] ?? '';
 
   /** The pre-written e-mail for the chosen role (a broker's when none is chosen yet, as an example). */
@@ -90,7 +95,7 @@ export function AddMemberSheet({ open, onClose, roles, validityDays }: { open: b
   }
 
   const save = useAction(
-    (v: { name: string; email: string; roleId: string; language: string; subject: string; letter: string }) => api.post<{ id: string }>('/users/invite', v),
+    (v: { name: string; email: string; roleId: string; language: string; subject: string; letter: string; warehouseId?: string }) => api.post<{ id: string }>('/users/invite', v),
     { success: t('users.add.sentToast'), onDone: onClose },
   );
   const f = save.fields;
@@ -110,6 +115,9 @@ export function AddMemberSheet({ open, onClose, roles, validityDays }: { open: b
         help={role ? rt.description(role) : undefined}
         error={f.roleId}
       />
+      {role?.baseRole === 'warehouse' && sites.length > 1 && (
+        <Select label={wt('sites.staff')} value={whId} onChange={(e) => setWhId(e.target.value)} options={[{ value: '', label: wt('sites.staffAll') }, ...sites.map((w) => ({ value: w.id, label: w.name }))]} error={f.warehouseId} />
+      )}
       <div className="an-field">
         <div className={css.letterHead}>
           <label htmlFor="invite-letter">{t('users.add.letter')}</label>
@@ -174,7 +182,7 @@ export function AddMemberSheet({ open, onClose, roles, validityDays }: { open: b
         block
         busy={save.isPending}
         disabled={!name.trim() || !email.trim() || !roleId || !letter.trim()}
-        onClick={() => save.mutate({ name: name.trim(), email: email.trim(), roleId, language: ['en', 'bg', 'he'].includes(locale) ? locale : 'en', subject, letter: letter.replace(/\[(Name|Име|שם)\]/g, first) })}
+        onClick={() => save.mutate({ name: name.trim(), email: email.trim(), roleId, language: ['en', 'bg', 'he'].includes(locale) ? locale : 'en', subject, letter: letter.replace(/\[(Name|Име|שם)\]/g, first), warehouseId: role?.baseRole === 'warehouse' && whId ? whId : undefined })}
       >
         {t('users.add.send')}
       </Button>

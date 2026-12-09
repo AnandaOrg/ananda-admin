@@ -64,6 +64,20 @@
       "when": 1796754832874,
       "tag": "0008_expense_status_two_step",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796842976635,
+      "tag": "0009_warehouses_best_before",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796846376566,
+      "tag": "0010_transfers_lots_invites",
+      "breakpoints": true
     }
   ]
 }

@@ -94,7 +94,7 @@ async function main() {
     const p = people.find((x) => x.key === key)!;
     const d = ROLE_DEFAULTS[p.role];
     return {
-      user: { id: uid[key], name: p.name, email: p.email, language: 'en', roleId: roleIds[p.role], totpEnabled: d.twoStepRequired },
+      user: { id: uid[key], name: p.name, email: p.email, language: 'en', roleId: roleIds[p.role], totpEnabled: d.twoStepRequired, warehouseId: null },
       sessionId: '00000000-0000-0000-0000-000000000000',
       device: 'desktop',
       twoStepPassed: true,
@@ -105,6 +105,13 @@ async function main() {
 
   // ---------- Settings ----------
   await settings.set('company', { name: 'ANANDA', legalName: 'Ananda Drinks EOOD', vatNumber: 'BG207581144', address: 'ul. Tsar Simeon 81', city: 'Sofia', country: 'BG', email: 'office@ananda.bg', phone: '+359 2 491 7700' }, uid.royi);
+  // Warehouses (9 Dec 2026): the migration made the main one; Sofia holds all the stock, Varna is seasonal and empty.
+  const [mainWh] = await db
+    .update(s.warehouses)
+    .set({ name: 'Sofia', operator: 'Alexander Logistics OOD', address: 'Kazichene Industrial Zone, bl. 4, Sofia', contactName: 'Stefan Iliev', contactPhone: '+359 88 712 4410', usedFor: 'All orders, all year', contractSignedOn: '2026-03-01', contractRenewsOn: '2027-03-01', contractFees: '€0.65 a pallet a day · €600 monthly minimum' })
+    .where(eq(s.warehouses.isMain, true))
+    .returning();
+  await db.insert(s.warehouses).values({ name: 'Varna', operator: 'Black Sea Storage EOOD', address: 'West Industrial Zone, Varna', contactName: 'Nadia Petrova', contactPhone: '+359 88 330 2195', usedFor: 'Beach season, May to September', createdById: uid.maya });
   await settings.set('bank', { bank: 'UniCredit Bulbank', iban: 'BG80UNCR70001523456789', bic: 'UNCRBGSF', accounts: ['UniCredit Bulbank · EUR'] }, uid.royi);
   await settings.set('email', { warehouse: 'warehouse@ananda.bg', accounting: 'accounting@ananda.bg', sender: 'ANANDA <office@ananda.bg>', replyTo: 'royi@ananda.bg', copyBroker: true }, uid.royi);
 
@@ -130,6 +137,7 @@ async function main() {
       .values({
         number,
         supplierId: supplier.id,
+        warehouseId: mainWh.id,
         status: received ? 'received' : orderedDaysAgo > 10 ? 'on_the_way' : 'ordered',
         orderedOn: isoDate(days(orderedDaysAgo)),
         expectedOn: isoDate(new Date(Date.now() + expectedInDays * 86_400_000)),
@@ -149,7 +157,7 @@ async function main() {
     await db.insert(s.purchaseLines).values(lines.map((l) => ({ purchaseId: p.id, ...l, unitPriceCents: supplier.unitPriceCents, unitsReceived: received ? l.units : null })));
     await db.insert(s.documents).values({ type: 'purchase_order', number, purchaseId: p.id, language: 'en', data: { lines, supplier: supplier.company }, totalCents: goodsCents, createdById: uid.maya, createdAt: days(orderedDaysAgo) });
     if (received) {
-      for (const l of lines) await db.insert(s.stockMovements).values({ flavour: l.flavour, units: l.units, kind: 'purchase_receipt', purchaseId: p.id, byId: uid.maya, createdAt: new Date(arrived!) });
+      for (const l of lines) await db.insert(s.stockMovements).values({ flavour: l.flavour, units: l.units, kind: 'purchase_receipt', purchaseId: p.id, warehouseId: mainWh.id, byId: uid.maya, createdAt: new Date(arrived!) });
       const due = isoDate(days(orderedDaysAgo - 30 - supplier.paymentTermsDays));
       const [inv] = await db.insert(s.payables).values({ kind: 'supplier_invoice', party: supplier.company, supplierId: supplier.id, purchaseId: p.id, invoiceNumber: `${supplier.country}-${number}`, dueOn: due, netCents: goodsCents, vatRate: 0, amountCents: goodsCents, paidCents: paid ? goodsCents : 0 }).returning();
       await db.insert(s.payables).values({ kind: 'freight', party: 'DSV Road EOOD', purchaseId: p.id, invoiceNumber: `DSV-${number}`, dueOn: due, netCents: freightCents, vatRate: 0.2, amountCents: Math.round(freightCents * 1.2), paidCents: paid ? Math.round(freightCents * 1.2) : 0 });
@@ -288,10 +296,10 @@ async function main() {
   // ---------- Events, expenses, bank ----------
   const [evt] = await db.insert(s.events).values({ name: 'Spirit of Burgas', startsOn: isoDate(days(95)), endsOn: isoDate(days(92)), place: 'Burgas, North Beach', kind: 'festival', brokerIds: [uid.ivan, uid.dimitar], createdById: uid.maya }).returning();
   for (const [f, cartons] of [['aloha', 20], ['gaia', 15]] as Array<[Flavour, number]>) {
-    await db.insert(s.stockMovements).values({ flavour: f, units: -cartons * 24, kind: 'event_out', reason: 'to_event', byId: uid.maya, createdAt: days(96) });
-    await db.insert(s.stockMovements).values({ flavour: f, units: cartons * 24, kind: 'event_out', eventId: evt.id, reason: 'to_event', byId: uid.maya, createdAt: days(96) });
+    await db.insert(s.stockMovements).values({ flavour: f, units: -cartons * 24, kind: 'event_out', reason: 'to_event', warehouseId: mainWh.id, byId: uid.maya, createdAt: days(96) });
+    await db.insert(s.stockMovements).values({ flavour: f, units: cartons * 24, kind: 'event_out', eventId: evt.id, reason: 'to_event', warehouseId: mainWh.id, byId: uid.maya, createdAt: days(96) });
     const soldUnits = Math.round(cartons * 0.7) * 24;
-    await db.insert(s.stockMovements).values({ flavour: f, units: -soldUnits, kind: 'event_sale', eventId: evt.id, byId: uid.ivan, createdAt: days(92) });
+    await db.insert(s.stockMovements).values({ flavour: f, units: -soldUnits, kind: 'event_sale', eventId: evt.id, warehouseId: mainWh.id, byId: uid.ivan, createdAt: days(92) });
     // Brokers sell at events with the normal commission (A13); this festival was paid out.
     await db.insert(s.commissionEntries).values({ brokerId: uid.ivan, eventId: evt.id, units: soldUnits, amountCents: soldUnits * 50, status: 'paid', readyAt: days(92), sentAt: days(60), paidAt: days(55), createdAt: days(92) });
   }

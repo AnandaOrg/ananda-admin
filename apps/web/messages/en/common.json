@@ -407,6 +407,14 @@
       "title": "You are invited to {event}",
       "body": "{startsOn} – {endsOn}, {place}"
     },
+    "event_answer": {
+      "title": "{broker} {accepted, select, yes {accepted the invitation to} other {declined the invitation to}} {event}",
+      "body": "{accepted, select, yes {They will sell at the stand.} other {They are off the event.}}"
+    },
+    "event_removed": {
+      "title": "You are no longer on {event}",
+      "body": "{hasMessage, select, yes {{message}} other {What you already sold there stays in your commission.}}"
+    },
     "customer_assigned": {
       "title": "{customer} is now yours",
       "body": "Added by an Admin. You can start a sale."

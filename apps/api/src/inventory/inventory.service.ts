@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, sql, type SQL } from 'dri
 import { alias } from 'drizzle-orm/pg-core';
 import { FLAVOURS, STOCK_MOVEMENT_KINDS, UNITS_PER_CARTON, isoDate, type Flavour } from '@ananda/shared';
 import { InjectDb, type Db, type Tx } from '../db/db.module';
-import { customers, events, orders, purchases, stockCounts, stockMovements, users } from '../db/schema';
+import { customers, events, orders, purchases, stockCounts, stockMovements, users, warehouses } from '../db/schema';
 import { AuditService } from '../core/audit.service';
 import { StockService } from '../core/stock.service';
 import { SettingsService } from '../core/settings.service';
@@ -29,11 +29,11 @@ export class InventoryService {
   ) {}
 
   /** The open purchase that arrives first (late ones first), for "On the way" and "waiting for P-…". */
-  private async nextPurchase() {
+  private async nextPurchase(warehouseId?: string) {
     const [p] = await this.db
       .select({ id: purchases.id, number: purchases.number, expectedOn: purchases.expectedOn })
       .from(purchases)
-      .where(inArray(purchases.status, ['ordered', 'on_the_way']))
+      .where(and(inArray(purchases.status, ['ordered', 'on_the_way']), warehouseId ? eq(purchases.warehouseId, warehouseId) : undefined))
       .orderBy(asc(purchases.expectedOn), asc(purchases.number))
       .limit(1);
     if (!p) return null;
@@ -43,23 +43,24 @@ export class InventoryService {
   }
 
   /** The warehouse's latest blind count this month, shown on each flavour card. */
-  private async lastCountThisMonth() {
+  private async lastCountThisMonth(warehouseId?: string) {
     const start = new Date();
     start.setDate(1);
     start.setHours(0, 0, 0, 0);
-    const [c] = await this.db.select().from(stockCounts).where(gte(stockCounts.createdAt, start)).orderBy(desc(stockCounts.createdAt)).limit(1);
+    const [c] = await this.db.select().from(stockCounts).where(and(gte(stockCounts.createdAt, start), warehouseId ? eq(stockCounts.warehouseId, warehouseId) : undefined)).orderBy(desc(stockCounts.createdAt)).limit(1);
     if (!c) return null;
     return { id: c.id, createdAt: c.createdAt, reconciled: !!c.reconciledAt, units: Object.fromEntries(FLAVOURS.map((f) => [f, Number(c.cartons[f] ?? 0) * UNITS_PER_CARTON])) as ByFlavour };
   }
 
-  /** FR-INV-1, FR-INV-2. */
-  async overview() {
+  /** FR-INV-1, FR-INV-2. All warehouses together, or one (9 Dec 2026: the warehouse dropdown). */
+  async overview(warehouseId?: string) {
+    const warehouse = warehouseId ? await this.stock.warehouse(this.db, warehouseId) : null;
     const [flavours, waiting, [counts], next, lastCount] = await Promise.all([
-      this.stock.overview(),
+      this.stock.overview(this.db, warehouse?.id),
       this.orders.waitingForStock(),
-      this.db.select({ n: sql<number>`count(*)::int` }).from(stockCounts).where(isNull(stockCounts.reconciledAt)),
-      this.nextPurchase(),
-      this.lastCountThisMonth(),
+      this.db.select({ n: sql<number>`count(*)::int` }).from(stockCounts).where(and(isNull(stockCounts.reconciledAt), warehouse ? eq(stockCounts.warehouseId, warehouse.id) : undefined)),
+      this.nextPurchase(warehouse?.id),
+      this.lastCountThisMonth(warehouse?.id),
     ]);
     const sum = (k: 'available' | 'reserved' | 'onTheWay' | 'inStock' | 'stockValueCents') => flavours.reduce((s, f) => s + f[k], 0);
     const available = Object.fromEntries(flavours.map((f) => [f.flavour, f.available])) as ByFlavour;
@@ -69,6 +70,7 @@ export class InventoryService {
     const inStock = sum('inStock');
     const stockValueCents = sum('stockValueCents');
     return {
+      warehouse: warehouse ? { id: warehouse.id, name: warehouse.name, isMain: warehouse.isMain } : null,
       totals: { available: sum('available'), reserved: sum('reserved'), onTheWay: sum('onTheWay'), inStock, stockValueCents, avgLandedCostCents: inStock > 0 ? stockValueCents / inStock : 0 },
       flavours,
       nextPurchase: next,
@@ -126,14 +128,15 @@ export class InventoryService {
   }
 
   /** FR-INV-4: written to stock movements and the audit log in one transaction. */
-  async adjust(auth: AuthContext, input: { flavour: Flavour; cartons: number; reason: string; note?: string }) {
+  async adjust(auth: AuthContext, input: { flavour: Flavour; warehouseId?: string; cartons: number; reason: string; note?: string }) {
     return this.db.transaction(async (tx) => {
       await lockStock(tx);
-      const inStock = await this.stock.inStock(tx);
+      const w = await this.stock.warehouse(tx, input.warehouseId);
+      const inStock = await this.stock.inStock(tx, null, w.id);
       const units = input.cartons * UNITS_PER_CARTON;
       const after = inStock[input.flavour] + units;
-      if (after < 0) throw new BadRequestException({ message: 'Check the highlighted fields', fields: { cartons: `There are only ${Math.floor(inStock[input.flavour] / UNITS_PER_CARTON)} cartons in stock` } });
-      await this.stock.move(tx, { flavour: input.flavour, units, kind: 'adjustment', reason: input.reason, note: input.note || undefined, byId: auth.user.id });
+      if (after < 0) throw new BadRequestException({ message: 'Check the highlighted fields', fields: { cartons: `There are only ${Math.floor(inStock[input.flavour] / UNITS_PER_CARTON)} cartons in stock in ${w.name}` } });
+      await this.stock.move(tx, { flavour: input.flavour, units, kind: 'adjustment', reason: input.reason, note: input.note || undefined, warehouseId: w.id, byId: auth.user.id });
       await this.audit.log(
         auth,
         {
@@ -143,7 +146,7 @@ export class InventoryService {
           recordId: input.flavour,
           recordLabel: input.flavour.toUpperCase(),
           changes: { inStock: { from: inStock[input.flavour], to: after } },
-          meta: { units, cartons: input.cartons, reason: input.reason, note: input.note ?? null },
+          meta: { units, cartons: input.cartons, reason: input.reason, note: input.note ?? null, warehouse: w.name },
         },
         tx,
       );
@@ -151,12 +154,32 @@ export class InventoryService {
     });
   }
 
+  /** Move stock between warehouses (9 Dec 2026): only stock not reserved for orders can move; oldest dates go first. */
+  async transfer(auth: AuthContext, input: { fromId: string; toId: string; cartons: Partial<Record<Flavour, number>>; note?: string }) {
+    if (input.fromId === input.toId) throw new BadRequestException({ message: 'Check the highlighted fields', fields: { toId: 'Choose a different warehouse' } });
+    const units = Object.fromEntries(FLAVOURS.map((f) => [f, Math.max(0, Math.floor(input.cartons[f] ?? 0)) * UNITS_PER_CARTON])) as ByFlavour;
+    if (FLAVOURS.every((f) => !units[f])) throw new BadRequestException({ message: 'Enter the cartons to move', fields: { cartons: 'Enter the cartons to move' } });
+    return this.db.transaction(async (tx) => {
+      await lockStock(tx);
+      const [from, to] = [await this.stock.warehouse(tx, input.fromId, 'fromId'), await this.stock.warehouse(tx, input.toId, 'toId')];
+      const free = await this.stock.available(tx, undefined, from.id);
+      const fields: Record<string, string> = {};
+      for (const f of FLAVOURS) if (units[f] > free[f]) fields[`cartons.${f}`] = `Only ${Math.max(0, Math.floor(free[f] / UNITS_PER_CARTON))} cartons free in ${from.name}`;
+      if (Object.keys(fields).length) throw new BadRequestException({ message: `Not that much stock free in ${from.name}`, fields });
+      for (const f of FLAVOURS) if (units[f]) await this.stock.transfer(tx, { flavour: f, units: units[f], fromId: from.id, toId: to.id, note: input.note || undefined, byId: auth.user.id });
+      const cartons = Object.fromEntries(FLAVOURS.filter((f) => units[f]).map((f) => [f, units[f] / UNITS_PER_CARTON]));
+      await this.audit.log(auth, { category: 'stock', action: 'stock_transferred', recordType: 'warehouse', recordId: to.id, recordLabel: `${from.name} → ${to.name}`, meta: { from: from.name, to: to.name, cartons, note: input.note ?? null } }, tx);
+      return { cartons: FLAVOURS.reduce((t, f) => t + units[f], 0) / UNITS_PER_CARTON, from: from.name, to: to.name };
+    });
+  }
+
   /**
    * FR-INV-5: the warehouse ledger (the same rows that make "In stock"), newest first. One row per change:
    * the flavours written together (same second, reason and record) are grouped.
    */
-  async movements(q: { flavour?: string; kind?: string; before?: string; limit?: string }) {
+  async movements(q: { flavour?: string; kind?: string; before?: string; limit?: string; warehouse?: string }) {
     const cond: SQL[] = [isNull(stockMovements.eventId)];
+    if (q.warehouse && /^[0-9a-f-]{36}$/i.test(q.warehouse)) cond.push(eq(stockMovements.warehouseId, q.warehouse));
     if (q.flavour && (FLAVOURS as readonly string[]).includes(q.flavour)) cond.push(eq(stockMovements.flavour, q.flavour as Flavour));
     if (q.kind && (STOCK_MOVEMENT_KINDS as readonly string[]).includes(q.kind)) cond.push(eq(stockMovements.kind, q.kind as 'adjustment'));
     if (q.before) {
@@ -173,8 +196,10 @@ export class InventoryService {
         customerName: customers.companyName,
         purchaseNumber: purchases.number,
         eventName: events.name,
+        warehouseName: warehouses.name,
       })
       .from(stockMovements)
+      .leftJoin(warehouses, eq(warehouses.id, stockMovements.warehouseId))
       .leftJoin(users, eq(users.id, stockMovements.byId))
       .leftJoin(orders, eq(orders.id, stockMovements.orderId))
       .leftJoin(customers, eq(customers.id, orders.customerId))
@@ -185,7 +210,7 @@ export class InventoryService {
       .limit(raw + 1);
     const overflow = rows.length > raw;
     type Row = (typeof rows)[number];
-    const key = (r: Row) => [Math.floor(r.m.createdAt.getTime() / 1000), r.m.kind, r.m.orderId, r.m.purchaseId, r.m.eventId, r.m.byId, r.m.reason, r.m.note].join('|');
+    const key = (r: Row) => [Math.floor(r.m.createdAt.getTime() / 1000), r.m.warehouseId, r.m.kind, r.m.orderId, r.m.purchaseId, r.m.eventId, r.m.byId, r.m.reason, r.m.note].join('|');
     const groups: Row[][] = [];
     for (const r of rows.slice(0, raw)) {
       const last = groups.at(-1);
@@ -211,7 +236,11 @@ export class InventoryService {
       null;
     const items = kept.map((g) => {
       const r = g[0];
-      const lines = FLAVOURS.flatMap((f) => g.filter((x) => x.m.flavour === f).map((x) => ({ flavour: f, units: x.m.units })));
+      // One line per flavour: a shipment split by best-before date adds up again here.
+      const lines = FLAVOURS.flatMap((f) => {
+        const rows = g.filter((x) => x.m.flavour === f);
+        return rows.length ? [{ flavour: f, units: rows.reduce((t, x) => t + x.m.units, 0) }] : [];
+      });
       return {
         id: r.m.id,
         at: r.m.createdAt,
@@ -229,6 +258,7 @@ export class InventoryService {
         purchaseId: r.m.purchaseId,
         purchaseNumber: r.purchaseNumber,
         eventName: eventOf(g),
+        warehouseName: r.warehouseName,
       };
     });
     return { items, next: more && kept.length ? kept.at(-1)!.at(-1)!.m.createdAt : null };
@@ -239,8 +269,9 @@ export class InventoryService {
     const counter = alias(users, 'counter');
     const reconciler = alias(users, 'reconciler');
     const rows = await this.db
-      .select({ c: stockCounts, countedBy: counter.name, reconciledBy: reconciler.name })
+      .select({ c: stockCounts, countedBy: counter.name, reconciledBy: reconciler.name, warehouseName: warehouses.name })
       .from(stockCounts)
+      .leftJoin(warehouses, eq(warehouses.id, stockCounts.warehouseId))
       .leftJoin(counter, eq(counter.id, stockCounts.countedById))
       .leftJoin(reconciler, eq(reconciler.id, stockCounts.reconciledById))
       .orderBy(sql`${stockCounts.reconciledAt} is not null`, desc(stockCounts.createdAt))
@@ -249,6 +280,7 @@ export class InventoryService {
       items: rows.map((r) => ({
         id: r.c.id,
         createdAt: r.c.createdAt,
+        warehouseName: r.warehouseName,
         countedBy: r.countedBy,
         reconciledAt: r.c.reconciledAt,
         reconciledBy: r.reconciledBy,
@@ -268,7 +300,7 @@ export class InventoryService {
       if (!c) throw new NotFoundException({ message: 'Stock count not found' });
       if (c.reconciledAt) throw new ConflictException({ message: 'This count has already been reconciled' });
       await lockStock(tx);
-      const before = await this.stock.inStock(tx);
+      const before = await this.stock.inStock(tx, null, c.warehouseId);
       const label = `Stock count ${c.createdAt.toISOString().slice(0, 10)}`;
       const adjusted: Record<string, number> = {};
       const changes: Record<string, { from: unknown; to: unknown }> = {};
@@ -276,7 +308,7 @@ export class InventoryService {
         const diffCartons = Number(c.cartons[f] ?? 0) - Number(c.expectedCartons[f] ?? 0);
         if (!diffCartons) continue;
         const units = diffCartons * UNITS_PER_CARTON;
-        await this.stock.move(tx, { flavour: f, units, kind: 'adjustment', reason: 'count_difference', note: note ? `${label} · ${note}` : label, byId: auth.user.id });
+        await this.stock.move(tx, { flavour: f, units, kind: 'adjustment', reason: 'count_difference', note: note ? `${label} · ${note}` : label, warehouseId: c.warehouseId, byId: auth.user.id });
         adjusted[f] = diffCartons;
         changes[`inStock.${f}`] = { from: before[f], to: before[f] + units };
       }

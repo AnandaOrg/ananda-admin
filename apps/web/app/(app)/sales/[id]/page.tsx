@@ -33,6 +33,7 @@ import {
   PageState,
   Phone,
   Pill,
+  Select,
   Table,
   Tag,
   TextField,
@@ -140,6 +141,8 @@ export interface OrderDetail {
   cancelNote: string | null;
   paper: { company: Record<string, string>; bank: { bank: string; iban: string }; brand?: { logo?: string | null; footer?: string | null }; language?: string };
   actions: string[];
+  /** Ships from (9 Dec 2026), Admins and Finance only: where it was sent, or every warehouse with how many of its cartons are missing there. */
+  shipsFrom?: { warehouseId: string; name: string; options: { id: string; name: string; isMain: boolean; missingCartons: number }[] } | null;
   /** Smetni (accounting): the invoice send and credit notes. Admins and Finance only. */
   smetni?: OrderSmetni | null;
 }
@@ -205,7 +208,8 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
   });
   // Two steps: Confirm payment, then the two-step code.
   const pay = useStepUp(confirm);
-  const toWarehouse = useAction(() => api.post(`/orders/${id}/send-to-warehouse`), { success: t('flow.toast.sentWh'), errorToast: true });
+  const [shipFrom, setShipFrom] = useState('');
+  const toWarehouse = useAction((warehouseId: string | undefined) => api.post(`/orders/${id}/send-to-warehouse`, { warehouseId }), { success: t('flow.toast.sentWh'), errorToast: true });
   const invoice = useAction(() => api.post<{ invoice: string }>(`/orders/${id}/invoice`), { success: (r) => t('flow.toast.invoiced', { number: iso(r.invoice) }), errorToast: true });
   const uncancel = useAction(() => api.post(`/orders/${id}/uncancel`), { success: t('order.undone', { number: q.data?.order.number ?? '' }), errorToast: true });
 
@@ -332,7 +336,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
     {
       title: t('flow.send_to_warehouse'),
       detail: o.sentToWarehouseAt
-        ? t('flow.sentWh', { date: date(o.sentToWarehouseAt) })
+        ? `${t('flow.sentWh', { date: date(o.sentToWarehouseAt) })}${d.shipsFrom ? ` ${t('flow.shippedFrom', { name: d.shipsFrom.name })}` : ''}`
         : o.status === 'waiting_for_stock'
           ? waitPurchase
             ? waitPurchase.daysLate > 0
@@ -351,12 +355,15 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
       doneShort: o.sentToWarehouseAt ? date(o.sentToWarehouseAt) : undefined,
       lockShort: after ? t('flow.short.afterRequest') : t('flow.short.afterPayment'),
       act: can('send_to_warehouse') ? (
-        <div className="act">
-          <Button variant="primary" icon={Truck} block busy={toWarehouse.isPending} onClick={() => toWarehouse.mutate(undefined)}>
-            {t('actions.send_to_warehouse.cta')}
-          </Button>
-          <ActionError action={toWarehouse} />
-        </div>
+        <ShipsFrom
+          ships={d.shipsFrom ?? null}
+          cartons={o.totalCartons}
+          value={shipFrom}
+          onChange={setShipFrom}
+          busy={toWarehouse.isPending}
+          onSend={(w) => toWarehouse.mutate(w)}
+          error={<ActionError action={toWarehouse} />}
+        />
       ) : can('allocate') && canView('inventory') ? (
         <div className="act">
           <Button icon={Tag} writes onClick={() => router.push('/inventory?allocate=1')}>
@@ -807,6 +814,31 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
           draft={{ id, number: o.number, customerId: o.customerId, brokerId: null, cartons: Object.fromEntries(d.lines.map((l) => [l.flavour, l.cartons])), specialUnitPriceCents: o.specialUnitPriceCents }}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * Send to warehouse with Ships from (9 Dec 2026): with more than one warehouse, pick where it ships from;
+ * each option says whether all its cartons are there, and Send stays off for a warehouse that is short.
+ */
+function ShipsFrom({ ships, cartons, value, onChange, busy, onSend, error }: { ships: OrderDetail['shipsFrom'] | null; cartons: number; value: string; onChange: (v: string) => void; busy: boolean; onSend: (warehouseId: string | undefined) => void; error: ReactNode }) {
+  const t = useTranslations('sales');
+  const opts = ships?.options ?? [];
+  const chosen = opts.find((w) => w.id === value) ?? opts.find((w) => w.id === ships?.warehouseId) ?? opts[0];
+  // Prototype wording: "Sofia · all 65 cartons in stock", "Varna · none of these in stock".
+  const total = (w: (typeof opts)[number]) => (w.missingCartons === 0 ? t('shipsFrom.allIn', { name: w.name, n: cartons }) : w.missingCartons >= cartons ? t('shipsFrom.none', { name: w.name }) : t('shipsFrom.missing', { name: w.name, n: w.missingCartons }));
+  const main = opts.find((w) => w.isMain && w.missingCartons === 0) ?? opts.find((w) => w.missingCartons === 0);
+  return (
+    <div className="act">
+      {opts.length > 1 && chosen && (
+        <Select label={t('shipsFrom.label')} value={chosen.id} onChange={(e) => onChange(e.target.value)} options={opts.map((w) => ({ value: w.id, label: total(w) }))} />
+      )}
+      {chosen && chosen.missingCartons > 0 && <span className="an-help error">{main ? t(chosen.missingCartons >= cartons ? 'shipsFrom.short' : 'shipsFrom.shortSome', { name: chosen.name, other: main.name }) : t('shipsFrom.shortNone', { name: chosen.name })}</span>}
+      <Button variant="primary" icon={Truck} block busy={busy} disabled={!!chosen && chosen.missingCartons > 0} onClick={() => onSend(chosen?.id)}>
+        {opts.length > 1 && chosen ? t('shipsFrom.cta', { name: chosen.name }) : t('actions.send_to_warehouse.cta')}
+      </Button>
+      {error}
     </div>
   );
 }

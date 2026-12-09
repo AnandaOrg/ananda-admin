@@ -7,7 +7,8 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useFmt } from '@/lib/format';
 import { useSession } from '@/lib/session';
-import { Button, Camera, Card, Check, EmptyState, ErrorState, FlavourName, Icon, ListCard, Package, PageHeader, PageSkeleton, Phone, Pill } from '@/components/ui';
+import { Button, Camera, Card, Check, EmptyState, ErrorState, FlavourName, Icon, ListCard, NavigationArrow, Package, PageHeader, PageSkeleton, Phone, Pill } from '@/components/ui';
+import { useWarehouses } from '@/components/warehouses';
 import { PartDeliverySheet, SignedNoteSheet } from './DeliverySheets';
 import { daysAgo, mapsUrl, type ShipCard } from './types';
 import css from '../warehouse.module.css';
@@ -29,9 +30,10 @@ export function useWhen(full?: boolean) {
 /** The open order: address, contact, Call and Directions, cartons per flavour, and the two actions. */
 function OpenOrder({ o, onToggle, onNote, onPart, canAct }: { o: ShipCard; onToggle: () => void; onNote: () => void; onPart: () => void; canAct: boolean }) {
   const t = useTranslations('warehouse');
-  const { num } = useFmt();
+  const { num, date } = useFmt();
   const when = useWhen();
   const fresh = (daysAgo(o.sentAt) ?? 0) <= 0;
+  const several = (useWarehouses().data?.length ?? 0) > 1;
   return (
     <section className={`an-card ${css.shipCard}`}>
       <button type="button" onClick={onToggle} aria-expanded="true" className={css.shipHead}>
@@ -43,6 +45,7 @@ function OpenOrder({ o, onToggle, onNote, onPart, canAct }: { o: ShipCard; onTog
           <bdi>{o.number}</bdi>
           {o.city && ` · ${o.city}`}
           {o.partDelivered && ` · ${t('card.rest')}`}
+          {several && ` · ${t('card.from', { name: o.warehouseName })}`}
         </span>
       </button>
       <div className={css.address}>
@@ -58,12 +61,17 @@ function OpenOrder({ o, onToggle, onNote, onPart, canAct }: { o: ShipCard; onTog
           {t('card.call')}
         </a>
         <a className={`an-btn secondary ${css.share}`} href={mapsUrl(o)} target="_blank" rel="noreferrer">
+          <Icon as={NavigationArrow} size="sm" />
           {t('card.directions')}
         </a>
       </div>
       {o.lines.map((l) => (
         <div key={l.flavour} className="row between">
-          <FlavourName flavour={l.flavour} />
+          <span className="stack tight">
+            <FlavourName flavour={l.flavour} />
+            {/* Stock goes out oldest best-before first: the dates to pick. */}
+            {l.bestBefore.length > 0 && <span className="caption muted">{t('card.pickBestBefore', { dates: l.bestBefore.map((x) => date(x)).join(', ') })}</span>}
+          </span>
           <b className="num">{t('card.cartons', { n: l.cartons })}</b>
         </div>
       ))}

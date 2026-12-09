@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Que
 import { FileFieldsInterceptor, FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { freightSchema, payablePaymentSchema, purchaseSchema, supplierMessageSchema } from '@ananda/shared';
+import { bestBeforeSchema, freightSchema, payablePaymentSchema, purchaseSchema, supplierMessageSchema } from '@ananda/shared';
 import { Access, Auth, Sensitive, type AuthContext } from '../common/context';
 import { ZodPipe } from '../common/zod.pipe';
 import { euros, sendCsv } from '../common/csv';
@@ -126,6 +126,13 @@ export class PurchasesController {
   @HttpCode(200)
   onTheWay(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(onTheWaySchema)) body: OnTheWayBody) {
     return this.purchases.markOnTheWay(auth, id, body);
+  }
+
+  @Access('edit', 'purchasing')
+  @Post(':id/best-before')
+  @HttpCode(200)
+  bestBefore(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(bestBeforeSchema)) body: z.infer<typeof bestBeforeSchema>) {
+    return this.purchases.setBestBefore(auth, id, body.dates);
   }
 
   /** Multipart: `data` (JSON) plus optional `supplierInvoice` and `carrierInvoice` files. */

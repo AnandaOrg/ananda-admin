@@ -17,12 +17,17 @@
     "onTheWayNext": "{number} · {date}",
     "nothingOnTheWay": "Nothing on the way",
     "value": "Stock value",
-    "valueSub": "at {amount} landed cost"
+    "valueSub": "at {amount} landed cost",
+    "availableSubAt": "units to sell",
+    "nothingOrderedFor": "nothing ordered for {name}"
   },
   "empty": {
     "title": "Stock appears when your first purchase arrives",
     "text": "Each flavour then gets a card with what's available, reserved and how long it will last.",
-    "cta": "Go to Purchasing"
+    "cta": "Go to Purchasing",
+    "warehouseTitle": "Nothing stored in {name} yet",
+    "warehouseText": "Stock arrives here from a purchase delivered to {name}, or when cartons are moved from {other}.",
+    "warehouseCta": "New purchase to {name}"
   },
   "toReorder": "{n} to reorder",
   "byFlavour": "By flavour",
@@ -48,7 +53,9 @@
     "counted": "Counted {date}",
     "countedUnits": "{n, plural, one {{n} unit} other {{n} units}}",
     "nowHint": "Runs out before a new purchase could arrive.",
-    "orderMore": "Order more {flavour}"
+    "orderMore": "Order more {flavour}",
+    "inStockAt": "In stock ({name})",
+    "orderMoreShort": "Order more"
   },
   "allocate": {
     "title": "Allocate stock",
@@ -96,7 +103,8 @@
       "expired": "Past its best-before date"
     },
     "cta": "Save adjustment",
-    "done": "Stock adjusted"
+    "done": "Stock adjusted",
+    "at": "In {name}."
   },
   "movements": {
     "title": "Stock movements",
@@ -114,7 +122,9 @@
       "creditReturn": "Credit note return on <ref></ref>",
       "toEvent": "To <ev></ev>",
       "fromEvent": "Back from <ev></ev>",
-      "eventSale": "Sold at <ev></ev>"
+      "eventSale": "Sold at <ev></ev>",
+      "movedOut": "Moved out of <wh></wh>",
+      "movedIn": "Moved into <wh></wh>"
     },
     "emptyTitle": "No stock movements yet",
     "emptyText": "Receipts, shipments, returns and adjustments show here, newest first."
@@ -127,7 +137,8 @@
     "adjustment": "Adjustment",
     "event_out": "To event",
     "event_in": "Back from event",
-    "event_sale": "Sold at event"
+    "event_sale": "Sold at event",
+    "transfer": "Moved between warehouses"
   },
   "counts": {
     "title": "Count of {date}",
@@ -156,5 +167,17 @@
     "emptyText": "Counts sent from the warehouse show here for checking.",
     "pageTitle": "Stock counts",
     "kicker": "The warehouse counts blind; check each count here"
+  },
+  "transfer": {
+    "title": "Move stock",
+    "open": "Move stock",
+    "sub": "Cartons go from one warehouse to the other. Stock reserved for orders stays where it is, and the oldest best-before dates go first.",
+    "from": "From",
+    "to": "To",
+    "cartons": "Cartons",
+    "note": "Note (optional)",
+    "notePh": "e.g. beach-season stock to Varna",
+    "cta": "Move {n, plural, one {# carton} other {# cartons}} to {name}",
+    "done": "Stock moved to {name}."
   }
 }

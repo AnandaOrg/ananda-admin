@@ -87,7 +87,7 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export const AUDIT_CATEGORIES = ['orders', 'payments', 'documents', 'stock', 'customers', 'commission', 'users_access', 'security', 'purchasing', 'settings', 'expenses', 'events'] as const;
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
 
-export const STOCK_MOVEMENT_KINDS = ['purchase_receipt', 'dispatch', 'return', 'credit_return', 'adjustment', 'event_out', 'event_in', 'event_sale'] as const;
+export const STOCK_MOVEMENT_KINDS = ['purchase_receipt', 'dispatch', 'return', 'credit_return', 'adjustment', 'event_out', 'event_in', 'event_sale', 'transfer'] as const;
 export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number];
 
 // Reason lists (decision A9). "other" is always allowed.

@@ -14,7 +14,7 @@ import { formWith, type PurchaseDetail } from '../_lib/types';
 import css from '../purchasing.module.css';
 import { DateField } from '../../money/_components/date-field';
 
-export type SheetKey = 'receive' | 'freight' | 'ask' | 'on_the_way' | 'invoice';
+export type SheetKey = 'receive' | 'freight' | 'ask' | 'on_the_way' | 'invoice' | 'best_before';
 
 const MODES = ['road', 'sea', 'air', 'rail'] as const;
 const FREIGHT_STEPS = [-50000, -10000, 10000, 50000];
@@ -39,6 +39,8 @@ export function PurchaseSheet({ sheet, detail, onClose }: { sheet: SheetKey | nu
       return <OnTheWaySheet detail={detail} onClose={onClose} />;
     case 'invoice':
       return <InvoiceSheet detail={detail} onClose={onClose} />;
+    case 'best_before':
+      return <BestBeforeSheet detail={detail} onClose={onClose} />;
   }
 }
 
@@ -321,6 +323,37 @@ function AskSupplierSheet({ detail, askedOn, onClose }: { detail: PurchaseDetail
 }
 
 /** Mark as on the way, with the shipment when it is known. */
+/** Best-before dates (9 Dec 2026): the date printed on each flavour's cartons in this delivery. */
+function BestBeforeSheet({ detail, onClose }: { detail: PurchaseDetail; onClose: () => void }) {
+  const t = useTranslations('purchasing');
+  const p = detail.purchase;
+  const initial = Object.fromEntries(detail.lines.map((l) => [l.flavour, l.bestBeforeOn ?? ''])) as Record<string, string>;
+  const [dates, setDates] = useState(initial);
+  const dirty = detail.lines.some((l) => (l.bestBeforeOn ?? '') !== dates[l.flavour]);
+  const save = useAction(() => api.post(`/purchases/${p.id}/best-before`, { dates: Object.fromEntries(Object.entries(dates).map(([f, v]) => [f, v || null])) }), { success: t('bestBefore.done'), onDone: onClose });
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={t('bestBefore.title')}
+      sub={<bdi>{p.number}</bdi>}
+      dirty={dirty}
+      footer={
+        <Button variant="primary" block disabled={!dirty} busy={save.isPending} onClick={() => save.mutate(undefined)}>
+          {t('bestBefore.cta')}
+        </Button>
+      }
+    >
+      <p className="body-sm muted">{t('bestBefore.sub')}</p>
+      {detail.lines.map((l) => (
+        <DateField key={l.flavour} label={l.flavour.toUpperCase()} value={dates[l.flavour]} min={p.arrivedOn ?? undefined} onChange={(v) => setDates((d) => ({ ...d, [l.flavour]: v }))} error={save.fields[`dates.${l.flavour}`]} />
+      ))}
+      <p className="caption muted">{t('bestBefore.note')}</p>
+      <ErrorBanner a={save} />
+    </Sheet>
+  );
+}
+
 function OnTheWaySheet({ detail, onClose }: { detail: PurchaseDetail; onClose: () => void }) {
   const t = useTranslations('purchasing');
   const p = detail.purchase;
@@ -328,7 +361,7 @@ function OnTheWaySheet({ detail, onClose }: { detail: PurchaseDetail; onClose: (
   const [addShipment, setAddShipment] = useState(detail.shipments.length === 0);
   const [carrier, setCarrier] = useState('');
   const [mode, setMode] = useState<(typeof MODES)[number]>('road');
-  const [route, setRoute] = useState(`${detail.supplier.country} → Sofia`);
+  const [route, setRoute] = useState(`${detail.supplier.country} → ${detail.warehouse.name}`);
   const [departOn, setDepartOn] = useState(isoDate());
   const mark = useAction(
     () =>

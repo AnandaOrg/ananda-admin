@@ -13,7 +13,7 @@ import {
   type PurchaseInput,
 } from '@ananda/shared';
 import { InjectDb, type Db, type Tx } from '../db/db.module';
-import { documents, payablePayments, payables, purchaseLines, purchases, shipments, supplierMessages, suppliers, users } from '../db/schema';
+import { documents, payablePayments, payables, purchaseLines, purchases, shipments, stockMovements, supplierMessages, suppliers, users } from '../db/schema';
 import { AuditService } from '../core/audit.service';
 import { NumberingService } from '../core/numbering.service';
 import { SettingsService } from '../core/settings.service';
@@ -201,13 +201,14 @@ export class PurchasesService {
   async detail(id: string) {
     const today = isoDate();
     const { p, supplier, lines } = await this.load(id);
-    const [pays, ships, docs, messages, waiting, rules] = await Promise.all([
+    const [pays, ships, docs, messages, waiting, rules, warehouse] = await Promise.all([
       this.db.select().from(payables).where(eq(payables.purchaseId, id)).orderBy(asc(payables.dueOn)),
       this.db.select().from(shipments).where(eq(shipments.purchaseId, id)).orderBy(asc(shipments.createdAt)),
       this.db.select({ d: documents, by: users.name }).from(documents).leftJoin(users, eq(users.id, documents.createdById)).where(eq(documents.purchaseId, id)).orderBy(desc(documents.createdAt)),
       this.db.select({ m: supplierMessages, by: users.name }).from(supplierMessages).leftJoin(users, eq(users.id, supplierMessages.sentById)).where(eq(supplierMessages.purchaseId, id)).orderBy(desc(supplierMessages.createdAt)),
       this.orders.waitingForStock(),
       this.settings.rules(),
+      this.stock.warehouse(this.db, p.warehouseId),
     ]);
     const payments = pays.length ? await this.db.select().from(payablePayments).where(inArray(payablePayments.payableId, pays.map((x) => x.id))).orderBy(asc(payablePayments.paidOn)) : [];
 
@@ -243,6 +244,7 @@ export class PurchasesService {
     if (open) actions.push('receive');
     if (p.status !== 'cancelled') actions.push('ask', 'freight', 'upload');
     if (p.status !== 'cancelled' && !p.supplierInvoiceReceived) actions.push('invoice');
+    if (received) actions.push('best_before');
 
     // One list for the Documents card: issued documents, bills, the received note and payments.
     const fileUrl = (docId: string | null | undefined) => {
@@ -282,6 +284,7 @@ export class PurchasesService {
         daysLate: daysLate(p.expectedOn, p.status, today),
       },
       supplier,
+      warehouse: { id: warehouse.id, name: warehouse.name, isMain: warehouse.isMain },
       lines: lines.map((l) => ({ ...l, unitPriceCents: Number(l.unitPriceCents), lineCents: Math.round(l.units * Number(l.unitPriceCents)) })),
       figures: {
         goodsCents: p.goodsCents,
@@ -321,6 +324,7 @@ export class PurchasesService {
       if (notApproved.length) throw new BadRequestException({ message: 'Check the highlighted fields', fields: { cartons: `${supplier.company} is not approved for ${notApproved.map((l) => l.flavour.toUpperCase()).join(', ')}` } });
       const today = isoDate();
       if (input.expectedOn < today) throw new BadRequestException({ message: 'Check the highlighted fields', fields: { expectedOn: 'Choose today or a later date' } });
+      const warehouse = await this.stock.warehouse(tx, input.warehouseId);
 
       const price = Number(supplier.unitPriceCents);
       const totalUnits = lines.reduce((s, l) => s + l.units, 0);
@@ -329,7 +333,7 @@ export class PurchasesService {
       const number = await this.numbering.next(tx, 'purchase');
       const [p] = await tx
         .insert(purchases)
-        .values({ number, supplierId: supplier.id, status: 'ordered', orderedOn: today, expectedOn: input.expectedOn, totalCartons, totalUnits, goodsCents, note: input.note || null, createdById: auth.user.id })
+        .values({ number, supplierId: supplier.id, warehouseId: warehouse.id, status: 'ordered', orderedOn: today, expectedOn: input.expectedOn, totalCartons, totalUnits, goodsCents, note: input.note || null, createdById: auth.user.id })
         .returning();
       await tx.insert(purchaseLines).values(lines.map((l) => ({ purchaseId: p.id, ...l, unitPriceCents: price })));
       const company = await this.settings.get('company', tx);
@@ -352,12 +356,13 @@ export class PurchasesService {
           totalUnits,
           goodsCents,
           paymentTermsDays: supplier.paymentTermsDays,
+          deliverTo: { name: warehouse.name, address: warehouse.address },
           note: input.note || null,
         },
       });
       await this.audit.log(
         auth,
-        { category: 'purchasing', action: 'purchase_created', recordType: 'purchase', recordId: p.id, recordLabel: number, money: true, changes: { goodsCents: { from: null, to: goodsCents } }, meta: { supplier: supplier.company, cartons: Object.fromEntries(lines.map((l) => [l.flavour, l.cartons])), expectedOn: input.expectedOn } },
+        { category: 'purchasing', action: 'purchase_created', recordType: 'purchase', recordId: p.id, recordLabel: number, money: true, changes: { goodsCents: { from: null, to: goodsCents } }, meta: { supplier: supplier.company, warehouse: warehouse.name, cartons: Object.fromEntries(lines.map((l) => [l.flavour, l.cartons])), expectedOn: input.expectedOn } },
         tx,
       );
       return { id: p.id, number, supplier, lines, expectedOn: input.expectedOn };
@@ -460,7 +465,7 @@ export class PurchasesService {
         counted[l.flavour] = n;
         unitsReceived += n;
         await tx.update(purchaseLines).set({ unitsReceived: n }).where(eq(purchaseLines.id, l.id));
-        await this.stock.move(tx, { flavour: l.flavour, units: n, kind: 'purchase_receipt', purchaseId: id, byId: auth.user.id });
+        await this.stock.move(tx, { flavour: l.flavour, units: n, kind: 'purchase_receipt', purchaseId: id, bestBeforeOn: l.bestBeforeOn, byId: auth.user.id });
       }
       if (unitsReceived <= 0) throw new BadRequestException({ message: 'Check the highlighted fields', fields: { unitsReceived: 'Enter the units counted' } });
 
@@ -653,6 +658,32 @@ th,td{padding:8px;border-bottom:1px solid #ddd;text-align:start}.n{text-align:ce
   }
 
   /** Printable purchase order from its frozen snapshot. */
+  /**
+   * The best-before date printed on each flavour's cartons in a received purchase (9 Dec 2026). Inventory
+   * shows the oldest; which reminders a date triggers is still a product decision.
+   */
+  async setBestBefore(auth: AuthContext, id: string, dates: Partial<Record<Flavour, string | null>>) {
+    return this.db.transaction(async (tx) => {
+      const [p] = await tx.select().from(purchases).where(eq(purchases.id, id)).for('update');
+      if (!p) throw new NotFoundException({ message: 'Purchase not found' });
+      if (p.status !== 'received') throw new ConflictException({ message: 'Add best-before dates once the purchase is received' });
+      const lines = await tx.select().from(purchaseLines).where(eq(purchaseLines.purchaseId, id));
+      const changes: Record<string, { from: unknown; to: unknown }> = {};
+      for (const l of lines) {
+        if (!(l.flavour in dates)) continue;
+        const to = dates[l.flavour] || null;
+        if (to === l.bestBeforeOn) continue;
+        if (to && p.arrivedOn && to < p.arrivedOn) throw new BadRequestException({ message: 'Check the highlighted fields', fields: { [`dates.${l.flavour}`]: 'This date is before the goods arrived' } });
+        await tx.update(purchaseLines).set({ bestBeforeOn: to }).where(eq(purchaseLines.id, l.id));
+        // The stock this purchase brought in carries the date, so it goes out in date order.
+        await tx.update(stockMovements).set({ bestBeforeOn: to }).where(and(eq(stockMovements.purchaseId, id), eq(stockMovements.flavour, l.flavour), eq(stockMovements.kind, 'purchase_receipt')));
+        changes[`bestBeforeOn.${l.flavour}`] = { from: l.bestBeforeOn, to };
+      }
+      if (Object.keys(changes).length) await this.audit.log(auth, { category: 'purchasing', action: 'best_before_set', recordType: 'purchase', recordId: id, recordLabel: p.number, changes }, tx);
+      return { ok: true };
+    });
+  }
+
   async orderHtml(id: string) {
     const [doc] = await this.db.select().from(documents).where(and(eq(documents.purchaseId, id), eq(documents.type, 'purchase_order'))).orderBy(desc(documents.createdAt)).limit(1);
     if (!doc) throw new NotFoundException({ message: 'Purchase order not found' });
@@ -664,6 +695,7 @@ th,td{padding:8px;border-bottom:1px solid #ddd;text-align:start}.n{text-align:ce
       supplier: { company: string; country?: string; vatNumber?: string | null; contactName?: string | null; ordersEmail?: string } | string;
       lines: { flavour: string; cartons: number; units: number; unitPriceCents?: number; lineCents?: number }[];
       goodsCents?: number;
+      deliverTo?: { name: string; address: string | null };
       note?: string | null;
     };
     const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -676,7 +708,8 @@ h1{font-weight:400;font-size:24px;margin:0 0 4px}table{width:100%;border-collaps
 th,td{padding:8px;border-bottom:1px solid #ddd;text-align:start}.n{text-align:center}.a{text-align:end}.muted{color:#666}.grid{display:flex;gap:48px;margin-top:24px}
 </style></head><body><h1>Purchase order ${esc(d.number)}</h1><div class="muted">Ordered ${esc(d.orderedOn)} · Expected ${esc(d.expectedOn)}</div>
 <div class="grid"><div><strong>${esc(d.company?.name ?? '')}</strong><br>${esc(d.company?.address ?? '')}<br>${esc(d.company?.vatNumber ?? '')}</div>
-<div><strong>${esc(sup.company)}</strong><br>${esc(sup.contactName ?? '')}<br>${esc(sup.ordersEmail ?? '')}<br>${esc(sup.vatNumber ?? '')}</div></div>
+<div><strong>${esc(sup.company)}</strong><br>${esc(sup.contactName ?? '')}<br>${esc(sup.ordersEmail ?? '')}<br>${esc(sup.vatNumber ?? '')}</div>
+${d.deliverTo ? `<div><span class="muted">Deliver to</span><br><strong>${esc(d.company?.name ?? '')} warehouse · ${esc(d.deliverTo.name)}</strong><br>${esc(d.deliverTo.address ?? '')}</div>` : ''}</div>
 <table><thead><tr><th>Flavour</th><th class="n">Cartons</th><th class="n">Units</th><th class="a">Unit price</th><th class="a">Amount</th></tr></thead><tbody>${rows}</tbody>
 <tfoot><tr><td colspan="4"><strong>Total excl. VAT</strong></td><td class="a"><strong>${eur(d.goodsCents)}</strong></td></tr></tfoot></table>
 ${d.note ? `<p class="muted">${esc(d.note)}</p>` : ''}</body></html>`;

@@ -18,10 +18,14 @@ export function MoveStockSheet({ data, direction, onDirection, open, onClose }: 
   const tc = useTranslations('common');
   const { num } = useFmt();
   const [cartons, setCartons] = useState<CartonsByFlavour>({});
-  useEffect(() => setCartons({}), [open, direction]);
+  // With more than one warehouse (9 Dec 2026): which one the cartons come from, or go back to.
+  const sites = data.warehouses ?? [];
+  const [warehouseId, setWarehouseId] = useState('');
+  const site = sites.find((w) => w.id === warehouseId) ?? sites.find((w) => w.isMain) ?? sites[0];
+  useEffect(() => setCartons({}), [open, direction, warehouseId]);
   const max: CartonsByFlavour =
-    direction === 'to_event' ? (data.warehouseAvailableCartons ?? {}) : Object.fromEntries(data.stock.map((s) => [s.flavour, s.cartons]));
-  const act = useAction(() => api.post<{ cartons: number }>(`/events/${data.event.id}/stock`, { direction, cartons }), {
+    direction === 'to_event' ? (site?.availableCartons ?? data.warehouseAvailableCartons ?? {}) : Object.fromEntries(data.stock.map((s) => [s.flavour, s.cartons]));
+  const act = useAction(() => api.post<{ cartons: number }>(`/events/${data.event.id}/stock`, { direction, cartons, warehouseId: site?.id }), {
     success: (r) => (direction === 'to_event' ? t('move.doneTo', { n: r.cartons, name: iso(data.event.name) }) : t('move.doneBack', { n: r.cartons })),
     onDone: onClose,
   });
@@ -54,6 +58,14 @@ export function MoveStockSheet({ data, direction, onDirection, open, onClose }: 
           { value: 'back', label: t('move.back') },
         ]}
       />
+      {sites.length > 1 && site && (
+        <Select
+          label={direction === 'to_event' ? t('move.fromWarehouse') : t('move.toWarehouse')}
+          value={site.id}
+          onChange={(e) => setWarehouseId(e.target.value)}
+          options={sites.map((w) => ({ value: w.id, label: w.name }))}
+        />
+      )}
       <span className="body-sm muted">{direction === 'to_event' ? t('move.helpTo') : t('move.helpBack')}</span>
       <CartonsEditor value={cartons} onChange={setCartons} max={max} />
       <div className="row between body-sm">

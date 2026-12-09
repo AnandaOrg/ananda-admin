@@ -15,6 +15,8 @@ export const inviteMemberSchema = z
     message: text(5000).optional(),
     roleId: z.string().uuid().optional(),
     roleKey: z.string().trim().min(1).max(80).optional(),
+    /** Warehouse team only (9 Dec 2026): the warehouse they work in; left out = every warehouse. */
+    warehouseId: z.string().uuid().optional(),
     /** Users & roles › Add member: the whole invitation e-mail as written (and maybe polished); the sign-up link is added below it. */
     subject: text(200).optional(),
     letter: text(10_000).optional(),

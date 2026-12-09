@@ -8,17 +8,22 @@ import { api } from '@/lib/api';
 import { useFmt } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { ActionError, Button, CaretDown, Icon, Sheet, Stepper } from '@/components/ui';
+import { WarehouseChips, useWarehouses } from '@/components/warehouses';
 import { ADJUST_REASONS, type InventoryOverview } from './types';
 import css from '../inventory.module.css';
 
 type Reason = (typeof ADJUST_REASONS)[number];
 
 /** FR-INV-4 Stock adjustment: flavour, change in cartons (±), reason. Written to stock movements and the audit log. */
-export function AdjustSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function AdjustSheet({ open, onClose, warehouseId: fixed }: { open: boolean; onClose: () => void; /** The warehouse chosen in Inventory; without it, the main one unless another is picked here. */ warehouseId?: string }) {
   const t = useTranslations('inventory');
   const tc = useTranslations('common');
   const { num } = useFmt();
-  const stock = useQuery({ queryKey: ['inventory', 'overview'], queryFn: () => api.get<InventoryOverview>('/inventory'), enabled: open });
+  const sites = useWarehouses(open).data ?? [];
+  const [picked, setPicked] = useState('');
+  const warehouseId = fixed || picked || sites.find((w) => w.isMain)?.id || '';
+  const site = sites.find((w) => w.id === warehouseId);
+  const stock = useQuery({ queryKey: ['inventory', 'overview', warehouseId], queryFn: () => api.get<InventoryOverview>(`/inventory?warehouse=${warehouseId}`), enabled: open && !!warehouseId });
   const [flavour, setFlavour] = useState<Flavour | null>(null);
   const [cartons, setCartons] = useState(0);
   const [reason, setReason] = useState<Reason | null>(null);
@@ -27,11 +32,12 @@ export function AdjustSheet({ open, onClose }: { open: boolean; onClose: () => v
     setFlavour(null);
     setCartons(0);
     setReason(null);
+    setPicked('');
   }, [open]);
 
   const inStock = flavour ? (stock.data?.flavours.find((x) => x.flavour === flavour)?.inStock ?? 0) : 0;
   const minCartons = -Math.floor(inStock / UNITS_PER_CARTON);
-  const adjust = useAction(() => api.post('/inventory/adjustments', { flavour, cartons, reason }), {
+  const adjust = useAction(() => api.post('/inventory/adjustments', { flavour, cartons, reason, warehouseId: warehouseId || undefined }), {
     success: t('adjust.done', { flavour: (flavour ?? '').toUpperCase(), n: cartons > 0 ? `+${cartons}` : String(cartons) }),
     successAction: { label: tc('view'), href: '/inventory/movements' },
     onDone: onClose,
@@ -43,7 +49,17 @@ export function AdjustSheet({ open, onClose }: { open: boolean; onClose: () => v
     <Sheet open={open} onClose={onClose} title={t('adjust.title')} dirty={cartons !== 0 || !!reason}>
       <p className={`body-sm muted ${css.para}`}>
         {t('adjust.sub')}
+        {fixed && site && ` ${t('adjust.at', { name: site.name })}`}
       </p>
+      {!fixed && (
+        <WarehouseChips
+          value={warehouseId}
+          onChange={(v) => {
+            setPicked(v);
+            setCartons(0);
+          }}
+        />
+      )}
       <div className="stack tight">
         <label>{t('adjust.flavour')}</label>
         <div className={`an-chips ${css.chipRow}`} role="radiogroup" aria-label={t('adjust.flavour')}>

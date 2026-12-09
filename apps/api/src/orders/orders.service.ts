@@ -21,7 +21,7 @@ import {
   type OrderStatus,
   type ProformaLanguage,
 } from '@ananda/shared';
-import { InjectDb, type Db, type Tx } from '../db/db.module';
+import { InjectDb, type Db, type DbOrTx, type Tx } from '../db/db.module';
 import {
   approvalRequests,
   auditLog,
@@ -35,6 +35,7 @@ import {
   purchases,
   suppliers,
   users,
+  warehouses,
 } from '../db/schema';
 import { AuditService, diff } from '../core/audit.service';
 import { NumberingService } from '../core/numbering.service';
@@ -291,6 +292,8 @@ export class OrdersService {
       // Company and bank for the payment and warehouse papers (same layout as the proforma).
       paper: { company: { name: company.legalName || company.name, vatNumber: company.vatNumber, address: [company.address, company.city].filter(Boolean).join(', ') }, bank: { bank: bank.bank, iban: bank.iban }, brand: (await this.docs.brand()).app, language: await this.docs.languageFor(customer?.proformaLanguage ?? 'en') },
       actions: this.actionsFor(auth, order, approvals.some((a) => a.status === 'pending')),
+      // Ships from (9 Dec 2026): Admins pick the warehouse when sending; later it says where it shipped from.
+      shipsFrom: auth.perms.scope === 'all' ? await this.shipsFrom(order, lines) : null,
       // Smetni (accounting): where the invoice and credit notes stand. Admins and Finance only.
       smetni: auth.perms.scope === 'all' ? await this.accounting.forOrder(id, docs.filter((x) => x.type === 'credit_note').map((x) => x.id)) : null,
     };
@@ -628,41 +631,70 @@ export class OrdersService {
 
   // ---------- Warehouse ----------
 
-  async sendToWarehouse(auth: AuthContext, id: string) {
+  /**
+   * Where the order ships from: the warehouse it was sent to, and while it can still be sent, every
+   * warehouse with how many of its cartons are there (stock reserved for other orders is not counted).
+   */
+  private async shipsFrom(order: OrderRow, lines: (typeof orderLines.$inferSelect)[], tx: DbOrTx = this.db) {
+    const all = await tx.select({ id: warehouses.id, name: warehouses.name, isMain: warehouses.isMain }).from(warehouses).orderBy(desc(warehouses.isMain), asc(warehouses.createdAt));
+    const main = all.find((w) => w.isMain)!;
+    const current = all.find((w) => w.id === order.warehouseId) ?? main;
+    if (order.status !== 'ready_to_send') return { warehouseId: current.id, name: current.name, options: [] as { id: string; name: string; isMain: boolean; missingCartons: number }[] };
+    const options = [];
+    for (const w of all) {
+      const free = await this.stock.available(tx, order.id, w.id);
+      const missingCartons = lines.reduce((sum, l) => sum + Math.max(0, Math.ceil((l.units - Math.max(0, free[l.flavour])) / UNITS_PER_CARTON)), 0);
+      options.push({ id: w.id, name: w.name, isMain: w.isMain, missingCartons });
+    }
+    return { warehouseId: current.id, name: current.name, options };
+  }
+
+  async sendToWarehouse(auth: AuthContext, id: string, warehouseId?: string) {
     const result = await this.db.transaction(async (tx) => {
       const { order, lines } = await this.load(auth, id, tx, true);
       if (order.status !== 'ready_to_send') throw new ConflictException({ message: 'Only paid orders with stock can be sent to the warehouse' });
       if (order.paymentTerms !== 'after_delivery_30' && order.paidCents < order.totalCents - order.creditedCents) throw new ConflictException({ message: 'The order must be paid in full before shipping' });
+      // Ships from (9 Dec 2026): the chosen warehouse must hold every carton of the order.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('ananda:stock'))`);
+      const w = await this.stock.warehouse(tx, warehouseId ?? order.warehouseId);
+      const free = await this.stock.available(tx, id, w.id);
+      const short = lines.filter((l) => free[l.flavour] < l.units);
+      if (short.length) throw new BadRequestException({ message: `${w.name} is short of these cartons. Move stock there first, or ship from another warehouse.`, fields: { warehouseId: `${w.name} is short of ${short.map((l) => l.flavour.toUpperCase()).join(', ')}` } });
+      await tx.update(orders).set({ warehouseId: w.id }).where(eq(orders.id, id));
       if (order.purchaseCostCents == null) {
         const cost = await this.stock.avgLandedCost(tx);
         await tx.update(orders).set({ purchaseCostCents: Math.round(lines.reduce((s, l) => s + l.units * cost[l.flavour], 0)) }).where(eq(orders.id, id));
       }
-      for (const l of lines) await this.stock.move(tx, { flavour: l.flavour, units: -l.units, kind: 'dispatch', orderId: id, byId: auth.user.id });
+      for (const l of lines) await this.stock.move(tx, { flavour: l.flavour, units: -l.units, kind: 'dispatch', orderId: id, warehouseId: w.id, byId: auth.user.id });
       await tx.update(orders).set({ status: 'at_warehouse', sentToWarehouseAt: new Date() }).where(eq(orders.id, id));
-      await this.audit.log(auth, { category: 'orders', action: 'sent_to_warehouse', recordType: 'order', recordId: id, recordLabel: order.number, changes: { status: { from: order.status, to: 'at_warehouse' } } }, tx);
-      await this.notify.send('to_ship', { roles: ['warehouse'] }, { order: order.number }, '/warehouse', tx);
-      return { order, lines };
+      await this.audit.log(auth, { category: 'orders', action: 'sent_to_warehouse', recordType: 'order', recordId: id, recordLabel: order.number, changes: { status: { from: order.status, to: 'at_warehouse' } }, meta: { warehouse: w.name } }, tx);
+      // Only the team of the warehouse it ships from (or people working in every warehouse) is told.
+      await this.notify.send('to_ship', { users: await this.notify.userIdsWithRoles(['warehouse'], tx, w.id) }, { order: order.number }, '/warehouse', tx);
+      return { order, lines, warehouse: w.name, warehouseId: w.id, isMain: w.isMain };
     });
-    await this.emailWarehouse(result.order, result.lines.map((l) => ({ flavour: l.flavour, cartons: l.cartons })));
+    await this.emailWarehouse(result.order, result.lines.map((l) => ({ flavour: l.flavour, cartons: l.cartons })), result.warehouse, result.warehouseId, result.isMain);
     return { ok: true };
   }
 
-  private async emailWarehouse(order: OrderRow, lines: { flavour: Flavour; cartons: number }[]) {
+  private async emailWarehouse(order: OrderRow, lines: { flavour: Flavour; cartons: number }[], warehouse?: string, warehouseId?: string, isMain = true) {
     const [c] = await this.db.select().from(customers).where(eq(customers.id, order.customerId!));
     const email = await this.settings.get('email');
     const total = lines.reduce((s, l) => s + l.cartons, 0);
+    const picks = (await this.stock.pickDates(this.db, [order.id])).get(order.id) ?? {};
     await this.mail.send({
       kind: 'sent_to_warehouse',
-      to: [email.warehouse, ...(await this.notify.emailsWithRoles(['warehouse']))],
+      // The shared warehouse address is the main warehouse's; another warehouse's team gets it on their own e-mails.
+      to: [...(isMain ? [email.warehouse] : []), ...(await this.notify.emailsWithRoles(['warehouse'], this.db, warehouseId))],
       subject: `To ship: ${order.number} · ${c.companyName}`,
       // No prices or values (warehouse visibility rule).
       body: [
         `Order ${order.number}`,
+        ...(warehouse ? [`Ships from: ${warehouse} warehouse`] : []),
         `Deliver to: ${c.companyName}`,
         `${c.deliveryAddress ?? c.registeredAddress}`,
         `Contact: ${c.contactName}, ${c.phone}`,
         '',
-        ...lines.map((l) => `${l.flavour.toUpperCase()}: ${l.cartons} cartons (${l.cartons * UNITS_PER_CARTON} units)`),
+        ...lines.map((l) => `${l.flavour.toUpperCase()}: ${l.cartons} cartons (${l.cartons * UNITS_PER_CARTON} units)${picks[l.flavour]?.length ? ` · pick best before ${picks[l.flavour]!.map((d) => formatDate(d, 'en')).join(', ')} first` : ''}`),
         `Total: ${total} cartons (${total * UNITS_PER_CARTON} units)`,
       ].join('\n'),
       recordType: 'order',
@@ -711,7 +743,7 @@ export class OrdersService {
           if (remaining > 0) await this.stock.move(tx, { flavour: l.flavour, units: -remaining * UNITS_PER_CARTON, kind: 'dispatch', reason: 'redelivery', orderId: id, byId: auth.user.id });
         }
         await tx.update(orders).set({ status: 'at_warehouse', partDeliveryOutcome: 'redeliver' }).where(eq(orders.id, id));
-        await this.notify.send('to_ship_again', { roles: ['warehouse'] }, { order: order.number }, '/warehouse', tx);
+        await this.notify.send('to_ship_again', { users: await this.notify.userIdsWithRoles(['warehouse'], tx, order.warehouseId ?? (await this.stock.mainWarehouseId(tx))) }, { order: order.number }, '/warehouse', tx);
       } else {
         await tx.update(orders).set({ partDeliveryOutcome: 'credit_note' }).where(eq(orders.id, id));
       }

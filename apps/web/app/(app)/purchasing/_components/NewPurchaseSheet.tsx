@@ -8,7 +8,8 @@ import { FLAVOURS, UNITS_PER_CARTON, addDays, cartonsTotal, isoDate, type Carton
 import { api } from '@/lib/api';
 import { useFmt } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
-import { ActionError, Button, CaretDown, CartonsEditor, EmptyState, MenuButton, Sheet, ShoppingCart, TextField, Totals } from '@/components/ui';
+import { ActionError, Button, CaretDown, CartonsEditor, EmptyState, MenuButton, Select, Sheet, ShoppingCart, TextField, Totals } from '@/components/ui';
+import { useWarehouses } from '@/components/warehouses';
 import type { Supplier, SupplierList } from '../_lib/types';
 import css from '../purchasing.module.css';
 import { DateField } from '../../money/_components/date-field';
@@ -71,7 +72,7 @@ export function SupplierPicker({ suppliers, value, onChange, error }: { supplier
 }
 
 /** FR-PUR-2: approved supplier (the default preselected), expected date, cartons per flavour. */
-export function NewPurchaseSheet({ open, onClose, flavour, nextNumber, supplierId: presetSupplier }: { open: boolean; onClose: () => void; flavour?: Flavour | null; nextNumber?: string; supplierId?: string | null }) {
+export function NewPurchaseSheet({ open, onClose, flavour, nextNumber, supplierId: presetSupplier, warehouseId: presetWarehouse }: { open: boolean; onClose: () => void; flavour?: Flavour | null; nextNumber?: string; supplierId?: string | null; /** Deliver to, e.g. the warehouse chosen in Inventory. */ warehouseId?: string | null }) {
   const t = useTranslations('purchasing');
   const tc = useTranslations('common');
   const router = useRouter();
@@ -83,6 +84,13 @@ export function NewPurchaseSheet({ open, onClose, flavour, nextNumber, supplierI
   const [supplierId, setSupplierId] = useState('');
   const [expectedOn, setExpectedOn] = useState('');
   const [cartons, setCartons] = useState<CartonsByFlavour>({});
+  // Deliver to (9 Dec 2026): the warehouse asked for, else the main one.
+  const sites = useWarehouses(open).data ?? [];
+  const [deliverTo, setDeliverTo] = useState('');
+  useEffect(() => {
+    if (open) setDeliverTo(presetWarehouse ?? '');
+  }, [open, presetWarehouse]);
+  const warehouseId = deliverTo || sites.find((w) => w.isMain)?.id || '';
 
   // Preselect: the supplier asked for, else the default for the flavour asked for, else the one that is default most often.
   useEffect(() => {
@@ -112,7 +120,7 @@ export function NewPurchaseSheet({ open, onClose, flavour, nextNumber, supplierI
     setSupplierId('');
     setCartons({});
   };
-  const create = useAction(() => api.post<{ id: string; number: string }>('/purchases', { supplierId, expectedOn, cartons: clean }), {
+  const create = useAction(() => api.post<{ id: string; number: string }>('/purchases', { supplierId, expectedOn, cartons: clean, warehouseId: warehouseId || undefined }), {
     success: () => t('new.done'),
     successAction: (r) => ({ label: tc('view'), href: `/purchasing/${r.id}` }),
     onDone: (r) => {
@@ -146,6 +154,15 @@ export function NewPurchaseSheet({ open, onClose, flavour, nextNumber, supplierI
         <>
           <SupplierPicker suppliers={approved} value={supplierId} onChange={(id) => choose(approved.find((s) => s.id === id)!)} error={create.fields.supplierId} />
           <DateField label={t('new.expectedOn')} value={expectedOn} min={isoDate()} onChange={setExpectedOn} error={create.fields.expectedOn} />
+          {sites.length > 0 && (
+            <Select
+              label={t('new.deliverTo')}
+              value={warehouseId}
+              onChange={(e) => setDeliverTo(e.target.value)}
+              options={sites.map((w) => ({ value: w.id, label: w.isMain ? t('new.mainWarehouse', { name: w.name }) : w.name }))}
+              error={create.fields.warehouseId}
+            />
+          )}
           <div className="stack tight">
             <label>{t('new.cartons')}</label>
             {supplier && <CartonsEditor value={cartons} onChange={setCartons} only={allowed} />}

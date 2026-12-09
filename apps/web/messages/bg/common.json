@@ -407,6 +407,14 @@
       "title": "Поканени сте на {event}",
       "body": "{startsOn} – {endsOn}, {place}"
     },
+    "event_answer": {
+      "title": "{broker} {accepted, select, yes {прие поканата за} other {отказа поканата за}} {event}",
+      "body": "{accepted, select, yes {Ще продава на щанда.} other {Вече не е на събитието.}}"
+    },
+    "event_removed": {
+      "title": "Вече не сте на {event}",
+      "body": "{hasMessage, select, yes {{message}} other {Продаденото там остава в комисионата ви.}}"
+    },
     "customer_assigned": {
       "title": "{customer} вече е ваш",
       "body": "Добавен от администратор. Можете да започнете продажба."

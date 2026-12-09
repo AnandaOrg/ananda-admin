@@ -8,6 +8,7 @@ import { useFmt } from '@/lib/format';
 import { ActionError, Banner, Button, Pill, Select, Sheet } from '@/components/ui';
 import { MemberStatusPill, deviceName, useRoleText, type Member, type RoleSummary } from './shared';
 import css from '../users.module.css';
+import { useWarehouses } from '@/components/warehouses';
 
 /** A member: status, two-step sign-in, last sign-in and devices; change role, suspend or restore access. */
 export function MemberSheet({ member, onClose, roles, editable, isSelf }: { member: Member | null; onClose: () => void; roles: RoleSummary[]; editable: boolean; isSelf: boolean }) {
@@ -15,9 +16,15 @@ export function MemberSheet({ member, onClose, roles, editable, isSelf }: { memb
   const rt = useRoleText();
   const { dateTime, date } = useFmt();
   const [roleId, setRoleId] = useState('');
-  useEffect(() => setRoleId(member?.role.id ?? ''), [member]);
+  const [whId, setWhId] = useState('');
+  useEffect(() => {
+    setRoleId(member?.role.id ?? '');
+    setWhId(member?.warehouseId ?? '');
+  }, [member]);
+  const sites = useWarehouses(!!member).data ?? [];
+  const wt = useTranslations('warehouse');
 
-  const saveRole = useAction((v: { roleId: string }) => api.patch(`/users/${member!.id}`, v), {
+  const saveRole = useAction((v: { roleId: string; warehouseId?: string | null }) => api.patch(`/users/${member!.id}`, v), {
     success: () => t('users.member.savedRole', { name: member!.name, role: rt.name(roles.find((r) => r.id === roleId) ?? member!.role) }),
     onDone: onClose,
   });
@@ -77,7 +84,13 @@ export function MemberSheet({ member, onClose, roles, editable, isSelf }: { memb
           <Pill tone="mute">{t('users.member.fixed')}</Pill>
         </div>
       ) : canChange && !invited && member.status === 'active' ? (
-        <Select label={t('users.member.roleGroup')} value={roleId} onChange={(e) => setRoleId(e.target.value)} options={options.map((r) => ({ value: r.id, label: rt.name(r) }))} error={saveRole.fields.roleId} />
+        <>
+          <Select label={t('users.member.roleGroup')} value={roleId} onChange={(e) => setRoleId(e.target.value)} options={options.map((r) => ({ value: r.id, label: rt.name(r) }))} error={saveRole.fields.roleId} />
+          {/* Warehouse team (9 Dec 2026): which warehouse they work in. */}
+          {roles.find((r) => r.id === roleId)?.baseRole === 'warehouse' && sites.length > 1 && (
+            <Select label={wt('sites.staff')} value={whId} onChange={(e) => setWhId(e.target.value)} options={[{ value: '', label: wt('sites.staffAll') }, ...sites.map((w) => ({ value: w.id, label: w.name }))]} error={saveRole.fields.warehouseId} />
+          )}
+        </>
       ) : (
         <div className={css.fixedRole}>
           <span>{rt.name(member.role)}</span>
@@ -106,7 +119,12 @@ export function MemberSheet({ member, onClose, roles, editable, isSelf }: { memb
                 {t('users.invite.resendFull')}
               </Button>
             )}
-            <Button variant="primary" busy={saveRole.isPending} disabled={isBroker || member.status !== 'active' || roleId === member.role.id} onClick={() => saveRole.mutate({ roleId })}>
+            <Button
+              variant="primary"
+              busy={saveRole.isPending}
+              disabled={isBroker || member.status !== 'active' || (roleId === member.role.id && whId === (member.warehouseId ?? ''))}
+              onClick={() => saveRole.mutate({ roleId, ...(whId !== (member.warehouseId ?? '') ? { warehouseId: whId || null } : {}) })}
+            >
               {t('users.member.save')}
             </Button>
           </div>

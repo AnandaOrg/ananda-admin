@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useSession } from '@/lib/session';
 import { PageSkeleton } from '@/components/ui';
 import { Overview } from './_components/Overview';
@@ -13,6 +14,8 @@ import { ToShip } from './_components/ToShip';
  */
 export default function WarehousePage() {
   const { isWarehouse } = useSession();
+  // "Open the warehouse phone view" (prototype 9 Dec): Admins see the To ship cards the warehouse sees.
+  const phoneView = useSearchParams().get('view') === 'phone';
   // null until the width is known, so a phone never starts loading the desktop overview
   const [phone, setPhone] = useState<boolean | null>(null);
   useEffect(() => {
@@ -24,5 +27,5 @@ export default function WarehousePage() {
   }, []);
   if (isWarehouse) return <ToShip />;
   if (phone === null) return <PageSkeleton />;
-  return phone ? <ToShip links /> : <Overview />;
+  return phone || phoneView ? <ToShip links /> : <Overview />;
 }

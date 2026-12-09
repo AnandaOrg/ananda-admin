@@ -265,7 +265,8 @@
       "whenPaidDelivered": "When paid and delivered",
       "whenDelivered": "When delivered",
       "afterDelivery": "30 days after delivery"
-    }
+    },
+    "shippedFrom": "From {name}."
   },
   "money": {
     "total": "Total incl. VAT",
@@ -488,5 +489,15 @@
     "entered": "Entered in Smetni",
     "enteredDone": "Marked as entered in Smetni",
     "inSmetni": "In Smetni"
+  },
+  "shipsFrom": {
+    "label": "Ships from",
+    "allIn": "{name} · all {n} cartons in stock",
+    "missing": "{name} · {n, plural, one {# carton} other {# cartons}} short",
+    "short": "{name} has none of these cartons. Move stock there first, or ship from {other}.",
+    "shortNone": "{name} is short of these cartons. Move stock there first.",
+    "cta": "Send to {name} warehouse",
+    "none": "{name} · none of these in stock",
+    "shortSome": "{name} is short of these cartons. Move stock there first, or ship from {other}."
   }
 }

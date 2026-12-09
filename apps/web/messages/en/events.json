@@ -117,7 +117,9 @@
     "submitTo": "Move to event",
     "submitBack": "Bring back",
     "doneTo": "{n, plural, one {# carton} other {# cartons}} moved",
-    "doneBack": "{n, plural, one {# carton} other {# cartons}} returned"
+    "doneBack": "{n, plural, one {# carton} other {# cartons}} returned",
+    "fromWarehouse": "From warehouse",
+    "toWarehouse": "Back to warehouse"
   },
   "sale": {
     "title": "Record sales",
@@ -136,5 +138,36 @@
   "noneYet": "None yet",
   "noBrokersYet": "no brokers invited yet",
   "moveStockEmpty": "0 · move stock",
-  "foot": "Move cartons to the event before it starts. What comes back is counted on return."
+  "foot": "Move cartons to the event before it starts. What comes back is counted on return.",
+  "brokers": {
+    "add": "Add a broker",
+    "getsInvite": "Gets the invitation in their app",
+    "everyone": "Every broker is on this event",
+    "added": "{name} is invited. They see it in their app.",
+    "actions": "Actions",
+    "remove": "Remove",
+    "removeName": "Remove {name}",
+    "removed": "Removed · keeps what they sold",
+    "noSales": "No sales yet",
+    "empty": "No brokers on this event yet. Add one above.",
+    "note": "A broker who's removed is told, and keeps the commission on what they already sold.",
+    "removeTitle": "Remove broker",
+    "removeQuestion": "Remove {name} from {event}?",
+    "removeText": "{name} can no longer sell at the stand, and gets a notification that they were removed.",
+    "soldHere": "Sold here",
+    "keeps": "Commission they keep",
+    "message": "Message to {name} (optional)",
+    "messagePh": "e.g. we need fewer people at the stand this time",
+    "removeNote": "It goes into the notification they get. What they already sold stays in Event sales and in their commission. You can add them again later.",
+    "removedToast": "{name} is removed from {event} and told.",
+    "invited": "Invited · waiting for their answer"
+  },
+  "invite": {
+    "title": "You are invited to sell at this event",
+    "text": "Accept to sell at the stand with your usual commission, or decline.",
+    "accept": "Accept",
+    "decline": "Decline",
+    "accepted": "You are on {event}.",
+    "declined": "You declined {event}."
+  }
 }

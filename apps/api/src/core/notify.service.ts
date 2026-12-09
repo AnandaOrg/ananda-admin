@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import { formatDate, formatMoney, type SystemRole } from '@ananda/shared';
 import { InjectDb, type Db, type DbOrTx } from '../db/db.module';
 import { notifications, roles, users } from '../db/schema';
@@ -60,6 +60,10 @@ export const NOTIFY_DATA = {
   commission_sent: { amountCents: N },
   broker_setup_done: { admin: S },
   event: { event: S, startsOn: S, endsOn: S, place: S },
+  /** A broker taken off an event (9 Dec 2026); message: the Admin's optional words. */
+  event_removed: { event: S, message: T, hasMessage: YN },
+  /** A broker answered an event invitation. */
+  event_answer: { broker: S, event: S, accepted: YN },
   customer_assigned: { customer: S },
   customer_assigned_until: { customer: S, until: S },
   customer_moved: { customer: S, broker: S, hasBroker: YN },
@@ -160,6 +164,8 @@ export const NOTIFY_KINDS: { [K in NotifyKind]: { title: (d: NotifyData[K]) => s
   broker_setup_done: { title: () => 'Your set-up is finished', body: (d) => `${d.admin} countersigned your broker agreement.` },
   /** Broker: invited to an event. data: event, startsOn, endsOn (YYYY-MM-DD, shown per language), place */
   event: { title: (d) => `You are invited to ${d.event}`, body: (d) => `${d.startsOn} – ${d.endsOn}, ${d.place}` },
+  event_answer: { title: (d) => `${d.broker} ${d.accepted === 'yes' ? 'accepted' : 'declined'} the invitation to ${d.event}`, body: (d) => (d.accepted === 'yes' ? 'They will sell at the stand.' : 'They are off the event.') },
+  event_removed: { title: (d) => `You are no longer on ${d.event}`, body: (d) => (d.hasMessage === 'yes' ? d.message : 'What you already sold there stays in your commission.') },
   /** Broker: an Admin added a customer for them. data: customer */
   customer_assigned: { title: (d) => `${d.customer} is now yours`, body: () => 'Added by an Admin. You can start a sale.' },
   /** Broker: a customer was moved to them. data: customer, until (YYYY-MM-DD) */
@@ -270,21 +276,22 @@ export class NotifyService {
     await this.toUsers(ids, n, tx);
   }
 
-  async userIdsWithRoles(baseRoles: SystemRole[], tx: DbOrTx = this.db): Promise<string[]> {
+  /** Active people with these roles. `warehouseId`: only those working in it or in every warehouse. */
+  async userIdsWithRoles(baseRoles: SystemRole[], tx: DbOrTx = this.db, warehouseId?: string): Promise<string[]> {
     const rows = await tx
       .select({ id: users.id })
       .from(users)
       .innerJoin(roles, eq(roles.id, users.roleId))
-      .where(and(inArray(roles.baseRole, baseRoles), eq(users.status, 'active')));
+      .where(and(inArray(roles.baseRole, baseRoles), eq(users.status, 'active'), warehouseId ? or(isNull(users.warehouseId), eq(users.warehouseId, warehouseId)) : undefined));
     return rows.map((r) => r.id);
   }
 
-  async emailsWithRoles(baseRoles: SystemRole[], tx: DbOrTx = this.db): Promise<string[]> {
+  async emailsWithRoles(baseRoles: SystemRole[], tx: DbOrTx = this.db, warehouseId?: string): Promise<string[]> {
     const rows = await tx
       .select({ email: users.email })
       .from(users)
       .innerJoin(roles, eq(roles.id, users.roleId))
-      .where(and(inArray(roles.baseRole, baseRoles), eq(users.status, 'active')));
+      .where(and(inArray(roles.baseRole, baseRoles), eq(users.status, 'active'), warehouseId ? or(isNull(users.warehouseId), eq(users.warehouseId, warehouseId)) : undefined));
     return rows.map((r) => r.email);
   }
 }

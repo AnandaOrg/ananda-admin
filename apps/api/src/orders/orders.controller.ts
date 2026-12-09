@@ -9,6 +9,7 @@ import {
   creditNoteSchema,
   orderDraftSchema,
   partDeliveryOutcomeSchema,
+  sendToWarehouseSchema,
   specialPriceSchema,
 } from '@ananda/shared';
 import { Access, Auth, Sensitive, type AuthContext } from '../common/context';
@@ -93,9 +94,9 @@ export class OrdersController {
   @Access('edit', 'warehouse', 'sales')
   @Post(':id/send-to-warehouse')
   @HttpCode(200)
-  sendToWarehouse(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
+  sendToWarehouse(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(sendToWarehouseSchema)) body: z.infer<typeof sendToWarehouseSchema>) {
     if (auth.perms.scope !== 'all') throw new ForbiddenException({ message: 'Only an admin can send orders to the warehouse' });
-    return this.orders.sendToWarehouse(auth, id);
+    return this.orders.sendToWarehouse(auth, id, body?.warehouseId);
   }
 
   @Access('edit', 'sales')

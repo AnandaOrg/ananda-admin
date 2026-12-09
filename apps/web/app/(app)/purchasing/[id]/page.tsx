@@ -140,8 +140,24 @@ export default function PurchasePage() {
     { label: t('steps.landed_cost'), detail: received ? t('steps.aUnit', { amount: unit(fig.landedUnitCostCents) }) : t('steps.onArrival'), done: d.steps.landed_cost.done },
   ];
 
+  // 9 Dec 2026: the best-before date under each flavour.
+  const bestBefore = (l: PurchaseDetail['lines'][number]) => (l.bestBeforeOn ? t('bestBefore.line', { date: date(l.bestBeforeOn) }) : received ? t('bestBefore.none') : t('bestBefore.onArrival'));
+  const bestBeforeBtn = has('best_before') ? (
+    <Button size="sm" writes onClick={() => setSheet('best_before')}>
+      {d.lines.some((l) => l.bestBeforeOn) ? t('bestBefore.edit') : t('bestBefore.add')}
+    </Button>
+  ) : undefined;
   const lineCols: Column<PurchaseDetail['lines'][number]>[] = [
-    { key: 'flavour', header: tc('flavour'), render: (l) => <FlavourName flavour={l.flavour} /> },
+    {
+      key: 'flavour',
+      header: tc('flavour'),
+      render: (l) => (
+        <>
+          <FlavourName flavour={l.flavour} />
+          <span className="sb">{bestBefore(l)}</span>
+        </>
+      ),
+    },
     { key: 'cartons', header: tc('cartons'), type: 'count', render: (l) => <bdi>{num(l.cartons)}</bdi> },
     { key: 'units', header: tc('units'), type: 'count', render: (l) => <bdi>{num(l.unitsReceived ?? l.units)}</bdi> },
   ];
@@ -292,7 +308,7 @@ export default function PurchasePage() {
         kicker={
           <span className={`row between wrap ${css.kicker}`}>
             <span>
-              <bdi>{d.supplier.company}</bdi> · {t('detail.orderedOn', { date: date(p.orderedOn) })}
+              <bdi>{d.supplier.company}</bdi> · {t('detail.orderedOn', { date: date(p.orderedOn) })} · {t('detail.deliverTo', { name: d.warehouse.name })}
             </span>
             <span className={`only-phone ${css.startEnd}`}>
               <PurchaseStatusPill p={{ ...p, stillToPayCents: fig.stillToPayCents }} />
@@ -353,11 +369,14 @@ export default function PurchasePage() {
             </div>
           </div>
         </Card>
-        <Card title={<span className="overline">{t('detail.lines')}</span>}>
+        <Card title={<span className="overline">{t('detail.lines')}</span>} action={bestBeforeBtn}>
           <div className="stack tight">
             {d.lines.map((l) => (
               <div key={l.id} className="row between body-sm">
-                <FlavourName flavour={l.flavour} />
+                <span className="stack tight">
+                  <FlavourName flavour={l.flavour} />
+                  <span className="caption muted">{bestBefore(l)}</span>
+                </span>
                 <span>
                   {t('lines.cartons', { n: num(l.cartons) })} <span className="muted">· {t('unitsShort', { n: num(l.unitsReceived ?? l.units) })}</span>
                 </span>
@@ -410,7 +429,7 @@ export default function PurchasePage() {
               <Progress horizontal steps={steps} />
             </Card>
             <div className="cols even">
-              <Card flush title={t('detail.lines')}>
+              <Card flush title={t('detail.lines')} action={bestBeforeBtn}>
                 <Table columns={lineCols} rows={d.lines} rowKey={(l) => l.id} />
               </Card>
               <Card flush title={t('detail.costs')}>

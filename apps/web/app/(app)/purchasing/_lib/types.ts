@@ -133,7 +133,9 @@ export interface PurchaseDetail {
     daysLate: number;
   };
   supplier: Omit<Supplier, 'lastPurchaseOn' | 'lastPurchaseNumber' | 'purchaseCount'>;
-  lines: { id: string; flavour: Flavour; cartons: number; units: number; unitPriceCents: number; unitsReceived: number | null; lineCents: number }[];
+  /** Deliver to (9 Dec 2026). */
+  warehouse: { id: string; name: string; isMain: boolean };
+  lines: { id: string; flavour: Flavour; cartons: number; units: number; unitPriceCents: number; unitsReceived: number | null; lineCents: number; bestBeforeOn: string | null }[];
   figures: {
     goodsCents: number;
     freightCents: number;

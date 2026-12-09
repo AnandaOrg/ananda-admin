@@ -71,6 +71,8 @@ const KIND: Record<string, [PhosphorIcon, Tone]> = {
   proforma_expired: [Clock, 'warn'],
   ownership_expiring: [Clock, 'warn'],
   event: [CalendarBlank, 'blue'],
+  event_removed: [CalendarBlank, ''],
+  event_answer: [CalendarBlank, 'blue'],
   stock_count: [Package, ''],
   stock_low: [TrendDown, 'warn'],
   customer_assigned: [UserPlus, 'blue'],

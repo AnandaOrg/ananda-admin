@@ -30,6 +30,8 @@ export interface Member {
   inviteExpiresAt: string | null;
   createdAt: string;
   hasPassword: boolean;
+  /** Warehouse team: the warehouse they work in (null = every warehouse). */
+  warehouseId?: string | null;
   devices?: { device: 'desktop' | 'phone'; userAgent: string | null; lastSeenAt: string }[];
   role: { id: string; key: string; name: string; baseRole: SystemRole; isSystem: boolean; twoStepRequired: boolean; areas: AreaMatrix };
 }

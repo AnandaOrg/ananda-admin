@@ -50,7 +50,7 @@ export default function PurchasesPage() {
   );
   const sheets = editable && (
     <>
-      <NewPurchaseSheet open={creating} onClose={closeNew} flavour={params.get('flavour') as Flavour | null} nextNumber={d?.nextNumber} />
+      <NewPurchaseSheet open={creating} onClose={closeNew} flavour={params.get('flavour') as Flavour | null} warehouseId={params.get('warehouse')} nextNumber={d?.nextNumber} />
       <SupplierSheet open={addingSupplier} supplier={null} all={[]} onClose={() => setAddingSupplier(false)} />
     </>
   );

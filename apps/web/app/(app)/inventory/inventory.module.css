@@ -256,13 +256,9 @@
   white-space: nowrap;
 }
 
-.headOrder {
-  order: 1;
-  margin-inline-start: auto;
-  inline-size: var(--space-6);
-  block-size: var(--space-6);
-  border: 0;
-  background: transparent;
+/* Order more sits at the foot of every flavour card, so the buttons line up across cards. */
+.orderMore {
+  margin-block-start: auto;
 }
 
 .cards[data-stack] .headBreak {

@@ -8,6 +8,7 @@ import { useAction } from '@/lib/hooks';
 import { useFmt } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { ActionError, Button, Card, EmptyState, PageHeader } from '@/components/ui';
+import { WarehouseChips, useWarehouses } from '@/components/warehouses';
 import css from '../warehouse.module.css';
 import { StepRow } from '../_components/DeliverySheets';
 
@@ -21,8 +22,12 @@ export default function CountPage() {
   const { canEdit, readOnly, isWarehouse } = useSession();
   const [cartons, setCartons] = useState<CartonsByFlavour>(empty);
   const [sent, setSent] = useState<{ n: number; at: string } | null>(null);
+  // With more than one warehouse (9 Dec 2026), the count says which one it is for; the main one by default.
+  const sites = useWarehouses().data ?? [];
+  const [picked, setPicked] = useState('');
+  const warehouseId = picked || sites.find((w) => w.isMain)?.id || '';
   const total = FLAVOURS.reduce((s, f) => s + (cartons[f] ?? 0), 0);
-  const send = useAction(() => api.post<{ id: string; at: string }>('/warehouse/counts', { cartons }), {
+  const send = useAction(() => api.post<{ id: string; at: string }>('/warehouse/counts', { cartons, warehouseId: warehouseId || undefined }), {
     success: t('count.sent'),
     onDone: (r) => setSent({ n: total, at: r.at }),
   });
@@ -51,6 +56,7 @@ export default function CountPage() {
         </Card>
       ) : (
         <>
+          <WarehouseChips value={warehouseId} onChange={setPicked} />
           <span className="body-sm muted">{t('count.help')}</span>
           <div className="stack tight">
             {FLAVOURS.map((f) => (

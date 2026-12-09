@@ -11,12 +11,14 @@ import { useFmt } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import {
   ArrowCounterClockwise,
+  Banner,
   Button,
   Card,
   EmptyState,
   FlavourName,
   KpiTile,
   ListCard,
+  MenuButton,
   PageHeader,
   PageState,
   Pill,
@@ -25,8 +27,11 @@ import {
   Table,
   Tip,
   Truck,
+  UserPlus,
   type Column,
 } from '@/components/ui';
+import { RemoveBrokerSheet } from '../_components/RemoveBrokerSheet';
+import { useAction } from '@/lib/hooks';
 import { MoveStockSheet, SaleSheet } from '../_components/StockSheets';
 import { STATUS_TONE, type EventDetail } from '../_components/types';
 import { eventDates } from '../_components/dates';
@@ -48,6 +53,19 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   const [move, setMove] = useState<'to_event' | 'back' | null>(null);
   const [lastDir, setLastDir] = useState<'to_event' | 'back'>('to_event');
   const [sale, setSale] = useState(false);
+  const [removing, setRemoving] = useState<Sale | null>(null);
+  // A broker answers their invitation (9 Dec 2026); declining takes them off the event.
+  const answer = useAction((accept: boolean) => api.post<{ accepted: boolean }>(`/events/${id}/answer`, { accept }), {
+    success: (r) => (r.accepted ? t('invite.accepted', { event: q.data?.event.name ?? '' }) : t('invite.declined', { event: q.data?.event.name ?? '' })),
+    onDone: (r) => {
+      if (!r.accepted) router.push('/events');
+    },
+    errorToast: true,
+  });
+  const addBroker = useAction((b: { id: string; name: string }) => api.post(`/events/${id}/brokers`, { brokerId: b.id }).then(() => b), {
+    success: (b) => t('brokers.added', { name: b.name }),
+    errorToast: true,
+  });
   // "0 · move stock" on the list opens the move straight away.
   const wantsMove = search.get('move') === '1';
   useEffect(() => {
@@ -69,9 +87,22 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     setMove(dir);
   };
 
+  // 9 Dec 2026: every broker on the event, sales or not, with Remove; anyone removed who sold stays listed.
+  const brokersEvent = e.sellers !== 'staff';
+  const saleSub = (s: Sale) => (!s.onEvent && brokersEvent ? t('brokers.removed') : s.invited ? t('brokers.invited') : s.units === 0 ? t('brokers.noSales') : null);
+  const subTone = (s: Sale) => (s.onEvent && s.invited ? 'sb warn' : 'sb');
   const saleCols: Column<Sale>[] = [
-    { key: 'broker', header: t('detail.broker'), render: (s) => <span className="nm">{s.name}</span> },
-    ...FLAVOURS.filter((f) => d.sales.some((s) => s.byFlavour[f] > 0)).map((f) => ({
+    {
+      key: 'broker',
+      header: t('detail.broker'),
+      render: (s) => (
+        <>
+          <span className="nm">{s.name}</span>
+          {saleSub(s) && <span className={subTone(s)}>{saleSub(s)}</span>}
+        </>
+      ),
+    },
+    ...FLAVOURS.map((f) => ({
       key: f,
       header: <FlavourName flavour={f} />,
       type: 'count' as const,
@@ -91,7 +122,37 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
       render: (s) => <bdi>{money(s.commissionCents)}</bdi>,
     },
     { key: 'taken', header: t('detail.taken'), type: 'amount', render: (s) => <bdi>{money(s.salesCents)}</bdi> },
+    ...(mayEdit && brokersEvent
+      ? [
+          {
+            key: 'actions',
+            header: t('brokers.actions'),
+            type: 'amount' as const,
+            render: (s: Sale) =>
+              s.onEvent ? (
+                <Button size="sm" writes onClick={() => setRemoving(s)} aria-label={t('brokers.removeName', { name: s.name })}>
+                  {t('brokers.remove')}
+                </Button>
+              ) : null,
+          },
+        ]
+      : []),
   ];
+  const addBrokerMenu =
+    mayEdit && brokersEvent ? (
+      d.addableBrokers.length ? (
+        <MenuButton
+          items={d.addableBrokers.map((b) => ({ key: b.id, label: b.name, detail: t('brokers.getsInvite'), onSelect: () => addBroker.mutate(b) }))}
+          trigger={({ open, toggle, ref }) => (
+            <Button ref={ref} size="sm" icon={UserPlus} aria-expanded={open} aria-haspopup="menu" busy={addBroker.isPending} onClick={toggle}>
+              {t('brokers.add')}
+            </Button>
+          )}
+        />
+      ) : (
+        <span className="caption muted">{t('brokers.everyone')}</span>
+      )
+    ) : undefined;
   const moveCols: Column<Move>[] = [
     { key: 'when', header: t('detail.date'), render: (m) => <span className="nowrap">{dateTime(m.createdAt)}</span> },
     { key: 'kind', header: t('detail.what'), render: (m) => t(`detail.kinds.${m.kind}`) },
@@ -132,6 +193,24 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
           ) : undefined
         }
       />
+      {d.myInvite === 'pending' && !readOnly && (
+        <Banner
+          tone="blue"
+          sub={t('invite.text')}
+          buttons={
+            <>
+              <Button size="sm" variant="primary" busy={answer.isPending && answer.variables === true} onClick={() => answer.mutate(true)}>
+                {t('invite.accept')}
+              </Button>
+              <Button size="sm" busy={answer.isPending && answer.variables === false} onClick={() => answer.mutate(false)}>
+                {t('invite.decline')}
+              </Button>
+            </>
+          }
+        >
+          {t('invite.title')}
+        </Banner>
+      )}
       <div className="kpis" style={{ ['--n' as string]: d.expenses ? 3 : 2 }}>
         <KpiTile label={t('detail.tileStock')} value={num(d.totals.stockUnits)} sub={t('detail.unitsSub', { c: cartons(d.totals.stockUnits) })} />
         <KpiTile label={t('detail.tileSold')} value={money(d.totals.salesCents, true)} sub={t('detail.soldSub', { u: num(d.totals.soldUnits) })} />
@@ -175,9 +254,9 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
         </span>
       </Card>
 
-      <Card flush title={t('detail.salesTitle')}>
+      <Card flush title={t('detail.salesTitle')} action={addBrokerMenu}>
         {d.sales.length === 0 ? (
-          <div className="empty-row">{t('detail.salesEmpty')}</div>
+          <div className="empty-row">{brokersEvent && mayEdit ? t('brokers.empty') : t('detail.salesEmpty')}</div>
         ) : (
           <>
             <div className="only-wide">
@@ -185,10 +264,18 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
             </div>
             <div className="list-cards only-phone" style={{ padding: 'var(--space-3)' }}>
               {d.sales.map((s) => (
-                <ListCard key={s.brokerId} title={s.name} amount={money(s.salesCents)} sub={`${tc('unitsCount', { n: num(s.units) })} · ${t('detail.commission')} ${money(s.commissionCents)}`} />
+                <div key={s.brokerId} className="stack tight">
+                  <ListCard title={s.name} amount={money(s.salesCents)} sub={saleSub(s) ?? `${tc('unitsCount', { n: num(s.units) })} · ${t('detail.commission')} ${money(s.commissionCents)}`} />
+                  {mayEdit && brokersEvent && s.onEvent && (
+                    <Button size="sm" writes onClick={() => setRemoving(s)} aria-label={t('brokers.removeName', { name: s.name })}>
+                      {t('brokers.remove')}
+                    </Button>
+                  )}
+                </div>
               ))}
               <span className="caption muted">{t('detail.commissionHelp')}</span>
             </div>
+            {brokersEvent && mayEdit && <div className="caption muted" style={{ padding: 'var(--space-3) var(--card-padding)' }}>{t('brokers.note')}</div>}
           </>
         )}
       </Card>
@@ -242,6 +329,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
 
       <MoveStockSheet data={d} open={!!move} direction={move ?? lastDir} onDirection={(x) => openMove(x)} onClose={() => setMove(null)} />
       <SaleSheet data={d} open={sale} onClose={() => setSale(false)} />
+      {mayEdit && <RemoveBrokerSheet eventId={id} eventName={e.name} broker={removing} onClose={() => setRemoving(null)} />}
     </div>
   );
 }

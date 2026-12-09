@@ -8,9 +8,11 @@ import { isoDate, type Flavour } from '@ananda/shared';
 import { api } from '@/lib/api';
 import { useFmt } from '@/lib/format';
 import { useSession } from '@/lib/session';
-import { Button, Card, EmptyState, ErrorState, FlavourStock as StockCard, Icon, KpiTile, List, Package, PageHeader, PageSkeleton, Pill, ShoppingCart, SlidersHorizontal } from '@/components/ui';
+import { Button, Card, EmptyState, ErrorState, FlavourStock as StockCard, KpiTile, List, Package, PageHeader, PageSkeleton, Pill, ShoppingCart, SlidersHorizontal, Truck } from '@/components/ui';
+import { AddWarehouseSheet, WarehouseChips, WarehousePicker, useCanManageWarehouses, useWarehouses } from '@/components/warehouses';
 import { AllocateButton, AllocateSheet } from './_components/AllocateSheet';
 import { AdjustSheet } from './_components/AdjustSheet';
+import { TransferSheet } from './_components/TransferSheet';
 import type { FlavourStock, InventoryOverview } from './_components/types';
 import css from './inventory.module.css';
 
@@ -26,7 +28,13 @@ export default function InventoryPage() {
   const canOrder = canEdit('purchasing') && !readOnly;
   const [allocating, setAllocating] = useState(params.get('allocate') === '1');
   const [adjusting, setAdjusting] = useState(false);
-  const q = useQuery({ queryKey: ['inventory', 'overview'], queryFn: () => api.get<InventoryOverview>('/inventory') });
+  // 9 Dec 2026: all warehouses together, or one at a time.
+  const [wh, setWh] = useState(params.get('warehouse') ?? '');
+  const [addingWh, setAddingWh] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const manageWh = useCanManageWarehouses();
+  const sites = useWarehouses();
+  const q = useQuery({ queryKey: ['inventory', 'overview', wh], queryFn: () => api.get<InventoryOverview>(`/inventory${wh ? `?warehouse=${wh}` : ''}`) });
   const cardsRef = useStackedHeads(!!q.data);
 
   // Stock movements and stock counts have their own pages; old links with ?tab= still land there.
@@ -59,9 +67,19 @@ export default function InventoryPage() {
       {soon > 0 && <span className="warn-dot">{t('kicker.soon', { n: soon })}</span>}
       {now + soon === 0 && t('kicker.none')}
       {' · '}
-      {t('kicker.warehouses', { n: 1 })}
+      {d.warehouse ? d.warehouse.name : t('kicker.warehouses', { n: sites.data?.length ?? 1 })}
     </>
   );
+  const whParam = d.warehouse ? `&warehouse=${d.warehouse.id}` : '';
+  const picker = <WarehousePicker value={wh} onChange={setWh} withAll onAdd={manageWh ? () => setAddingWh(true) : undefined} />;
+  // Move stock between warehouses (9 Dec 2026), once there is more than one.
+  const canMove = editable && (sites.data?.length ?? 0) > 1;
+  const other = sites.data?.find((w) => w.id !== d.warehouse?.id && w.isMain) ?? sites.data?.find((w) => w.id !== d.warehouse?.id);
+  const moveBtn = canMove ? (
+    <Button size="sm" icon={Truck} onClick={() => setMoving(true)}>
+      {t('transfer.open')}
+    </Button>
+  ) : null;
 
   const allocate = editable && d.waiting.orders > 0 ? <AllocateButton waiting={d.waiting} next={next} onOpen={() => setAllocating(true)} /> : null;
 
@@ -79,12 +97,19 @@ export default function InventoryPage() {
     <div className="page">
       <PageHeader
         crumbs={[{ label: tc('nav.inventory') }]}
-        kicker={kicker}
+        kicker={d.warehouse && empty ? d.warehouse.name : kicker}
         title={tc('nav.inventory')}
         actions={
-          empty ? undefined : (
+          empty ? (
             <span className="row wrap only-wide">
+              {picker}
+              {moveBtn}
+            </span>
+          ) : (
+            <span className="row wrap only-wide">
+              {picker}
               {allocate}
+              {moveBtn}
               {editable && (
                 <Button size="sm" icon={SlidersHorizontal} onClick={() => setAdjusting(true)}>
                   {t('adjust.title')}
@@ -98,14 +123,38 @@ export default function InventoryPage() {
         }
       />
 
-      <div className="kpis">
-        <KpiTile label={t('tiles.available')} value={num(d.totals.available)} sub={empty ? undefined : t('tiles.availableSub')} />
-        <KpiTile label={t('tiles.reserved')} value={num(d.totals.reserved)} sub={empty ? undefined : t('tiles.reservedSub')} />
-        {onTheWayTile}
-        <KpiTile label={t('tiles.value')} value={money(d.totals.stockValueCents, true)} sub={empty ? undefined : t('tiles.valueSub', { amount: unit(d.totals.avgLandedCostCents) })} />
+      <div className="only-phone">
+        <WarehouseChips value={wh} onChange={setWh} withAll />
       </div>
 
-      {empty ? (
+      <div className="kpis">
+        <KpiTile label={t('tiles.available')} value={num(d.totals.available)} sub={empty && !d.warehouse ? undefined : t('tiles.availableSub')} />
+        <KpiTile label={t('tiles.reserved')} value={num(d.totals.reserved)} sub={empty && !d.warehouse ? undefined : t('tiles.reservedSub')} />
+        {empty && d.warehouse ? <KpiTile label={t('tiles.onTheWay')} value="0" sub={t('tiles.nothingOrderedFor', { name: d.warehouse.name })} /> : onTheWayTile}
+        <KpiTile label={t('tiles.value')} value={money(d.totals.stockValueCents, true)} sub={empty && !d.warehouse ? undefined : t('tiles.valueSub', { amount: unit(d.totals.avgLandedCostCents) })} />
+      </div>
+
+      {empty && d.warehouse ? (
+        <Card>
+          <EmptyState
+            icon={Package}
+            title={t('empty.warehouseTitle', { name: d.warehouse.name })}
+            text={t('empty.warehouseText', { name: d.warehouse.name, other: other?.name ?? '' })}
+            action={
+              canOrder || canMove ? (
+                <span className="row wrap center">
+                  {canOrder && (
+                    <Button variant="primary" icon={ShoppingCart} onClick={() => router.push(`/purchasing?new=1${whParam}`)}>
+                      {t('empty.warehouseCta', { name: d.warehouse.name })}
+                    </Button>
+                  )}
+                  {moveBtn}
+                </span>
+              ) : undefined
+            }
+          />
+        </Card>
+      ) : empty ? (
         <Card>
           <EmptyState
             icon={Package}
@@ -127,7 +176,7 @@ export default function InventoryPage() {
           </div>
           <div className={`kpis one-on-phone ${css.stretch} ${css.cards}`} ref={cardsRef}>
             {d.flavours.map((f) => (
-              <FlavourCard key={f.flavour} f={f} counted={d.lastCount?.units[f.flavour] ?? null} countedOn={d.lastCount?.createdAt ?? null} onOrder={canOrder ? () => router.push(`/purchasing?new=1&flavour=${f.flavour}`) : undefined} />
+              <FlavourCard key={f.flavour} f={f} site={d.warehouse?.name ?? null} counted={d.lastCount?.units[f.flavour] ?? null} countedOn={d.lastCount?.createdAt ?? null} onOrder={canOrder ? () => router.push(`/purchasing?new=1&flavour=${f.flavour}${whParam}`) : undefined} />
             ))}
           </div>
           {d.lastCount ? (
@@ -150,19 +199,26 @@ export default function InventoryPage() {
               <Button icon={SlidersHorizontal} block onClick={() => setAdjusting(true)}>
                 {t('adjust.title')}
               </Button>
+              {canMove && (
+                <Button icon={Truck} block onClick={() => setMoving(true)}>
+                  {t('transfer.open')}
+                </Button>
+              )}
             </div>
           )}
         </>
       )}
 
       {editable && <AllocateSheet open={allocating} onClose={closeAllocate} />}
-      {editable && <AdjustSheet open={adjusting} onClose={() => setAdjusting(false)} />}
+      {editable && <AdjustSheet open={adjusting} onClose={() => setAdjusting(false)} warehouseId={d.warehouse?.id} />}
+      {canMove && <TransferSheet open={moving} onClose={() => setMoving(false)} toId={d.warehouse?.id} />}
+      {manageWh && <AddWarehouseSheet open={addingWh} onClose={() => setAddingWh(false)} onAdded={setWh} />}
     </div>
   );
 }
 
 /** FR-INV-2: one card per flavour, leading with what is available to sell and how long it lasts. */
-function FlavourCard({ f, counted, countedOn, onOrder }: { f: FlavourStock; counted: number | null; countedOn: string | null; onOrder?: () => void }) {
+function FlavourCard({ f, site, counted, countedOn, onOrder }: { f: FlavourStock; site: string | null; counted: number | null; countedOn: string | null; onOrder?: () => void }) {
   const t = useTranslations('inventory');
   const { money, num, dateShort, date } = useFmt();
   const r = f.runway;
@@ -181,17 +237,12 @@ function FlavourCard({ f, counted, countedOn, onOrder }: { f: FlavourStock; coun
     );
   const tint = r.status === 'reorder_now' ? css.cardBad : r.status === 'reorder_soon' ? css.cardWarn : '';
   const name = f.flavour.toUpperCase() as Uppercase<Flavour>;
-  // Head (design): name and pill side by side; a low flavour adds a cart button at the end. When a pill doesn't
-  // fit on any card, every card puts it under the name (useStackedHeads) so the four numbers stay aligned.
+  // Head (design): name and pill side by side. When a pill doesn't fit on any card, every card puts it
+  // under the name (useStackedHeads) so the four numbers stay aligned.
   const badge = (
     <>
       <span className={css.headBreak} aria-hidden />
       <span className={css.headPill}>{status}</span>
-      {low && onOrder && (
-        <button type="button" className={`an-iconbtn only-wide ${css.headOrder}`} onClick={onOrder} aria-label={t('card.orderMore', { flavour: name })} title={t('card.orderMore', { flavour: name })}>
-          <Icon as={ShoppingCart} size="sm" />
-        </button>
-      )}
     </>
   );
   return (
@@ -208,18 +259,11 @@ function FlavourCard({ f, counted, countedOn, onOrder }: { f: FlavourStock; coun
           </>
         }
       />
-      {low && onOrder && (
-        <span className="only-phone">
-          <Button size="sm" icon={ShoppingCart} onClick={onOrder}>
-            {t('card.orderMore', { flavour: name })}
-          </Button>
-        </span>
-      )}
       <hr className="divider only-phone" />
       <Rows
         lines={[
           [t('card.reserved'), num(f.reserved)],
-          [t('card.inStock'), num(f.inStock)],
+          [site ? t('card.inStockAt', { name: site }) : t('card.inStock'), num(f.inStock)],
           [t('card.value'), money(f.stockValueCents)],
         ]}
       />
@@ -242,6 +286,12 @@ function FlavourCard({ f, counted, countedOn, onOrder }: { f: FlavourStock; coun
         ]}
       />
       {r.status === 'reorder_now' && <span className="caption muted">{t('card.nowHint')}</span>}
+      {/* 9 Dec 2026: Order more on every flavour card; it opens New purchase with this flavour filled in. */}
+      {onOrder && (
+        <Button size="sm" block variant={low ? 'primary' : undefined} icon={ShoppingCart} onClick={onOrder} aria-label={t('card.orderMore', { flavour: name })} className={css.orderMore}>
+          {t('card.orderMoreShort')}
+        </Button>
+      )}
     </section>
   );
 }

@@ -15,6 +15,8 @@ export interface FlavourStock {
 }
 
 export interface InventoryOverview {
+  /** The warehouse shown, or null for all warehouses together (9 Dec 2026). */
+  warehouse: { id: string; name: string; isMain: boolean } | null;
   totals: { available: number; reserved: number; onTheWay: number; inStock: number; stockValueCents: number; avgLandedCostCents: number };
   flavours: FlavourStock[];
   nextPurchase: { id: string; number: string; expectedOn: string; daysLate: number } | null;

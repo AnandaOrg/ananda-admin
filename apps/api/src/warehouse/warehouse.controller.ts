@@ -33,8 +33,8 @@ export class WarehouseController {
 
   @Access('view', 'warehouse')
   @Get()
-  overview(@Auth() auth: AuthContext) {
-    return this.warehouse.overview(auth);
+  overview(@Auth() auth: AuthContext, @Query('warehouse') warehouse?: string) {
+    return this.warehouse.overview(auth, warehouse && /^[0-9a-f-]{36}$/i.test(warehouse) ? warehouse : undefined);
   }
 
   @Access('view', 'warehouse')
@@ -74,6 +74,6 @@ export class WarehouseController {
   @Access('edit', 'warehouse')
   @Post('counts')
   sendCount(@Auth() auth: AuthContext, @Body(new ZodPipe(stockCountSchema)) body: z.infer<typeof stockCountSchema>) {
-    return this.warehouse.sendCount(auth, body.cartons);
+    return this.warehouse.sendCount(auth, body.cartons, body.warehouseId);
   }
 }

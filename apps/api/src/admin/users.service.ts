@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-or
 import { alias } from 'drizzle-orm/pg-core';
 import { canEdit, formatDate, type AuditCategory } from '@ananda/shared';
 import { InjectDb, type Db, type Tx } from '../db/db.module';
-import { auditLog, roles, sessions, users } from '../db/schema';
+import { auditLog, roles, sessions, users, warehouses } from '../db/schema';
 import { AuditService, diff } from '../core/audit.service';
 import { MailService } from '../core/mail.service';
 import { SettingsService } from '../core/settings.service';
@@ -38,6 +38,7 @@ export class UsersService {
         phone: users.phone,
         language: users.language,
         status: users.status,
+        warehouseId: users.warehouseId,
         twoStepEnabled: users.totpEnabled,
         lastSignInAt: users.lastSignInAt,
         inviteExpiresAt: users.inviteExpiresAt,
@@ -119,7 +120,8 @@ export class UsersService {
         throw new ConflictException({ message: 'Check the highlighted fields', fields: { email: existing.status === 'invited' ? 'This person is already invited. Resend the invitation instead.' : 'This e-mail already has an account' } });
       }
       const { token, hash, expiresAt } = await this.issueToken(tx);
-      const values = { name: input.name, email: input.email, roleId: role.id, language: input.language, status: 'invited' as const, inviteTokenHash: hash, inviteExpiresAt: expiresAt, invitedById: auth.user.id };
+      const warehouseId = role.baseRole === 'warehouse' && input.warehouseId ? await this.assertWarehouse(tx, input.warehouseId) : null;
+      const values = { name: input.name, email: input.email, roleId: role.id, language: input.language, status: 'invited' as const, inviteTokenHash: hash, inviteExpiresAt: expiresAt, invitedById: auth.user.id, warehouseId };
       const [user] = existing ? await tx.update(users).set(values).where(eq(users.id, existing.id)).returning() : await tx.insert(users).values(values).returning();
       await this.audit.log(
         auth,
@@ -158,13 +160,19 @@ export class UsersService {
   }
 
   /** Change role, deactivate or reactivate. Deactivating keeps history and signs the person out everywhere. */
-  async update(auth: AuthContext, id: string, patch: { roleId?: string; status?: 'active' | 'deactivated' }) {
+  private async assertWarehouse(tx: Tx, id: string) {
+    const [w] = await tx.select({ id: warehouses.id }).from(warehouses).where(eq(warehouses.id, id));
+    if (!w) throw new BadRequestException({ message: 'Check the highlighted fields', fields: { warehouseId: 'Choose a warehouse from the list' } });
+    return w.id;
+  }
+
+  async update(auth: AuthContext, id: string, patch: { roleId?: string; status?: 'active' | 'deactivated'; warehouseId?: string | null }) {
     if (id === auth.user.id) throw new ForbiddenException({ message: 'You cannot change your own role or status. Ask another System admin.' });
     return this.db.transaction(async (tx) => {
       const [user] = await tx.select().from(users).where(eq(users.id, id)).for('update');
       if (!user) throw new NotFoundException({ message: 'Member not found' });
       const [oldRole] = await tx.select().from(roles).where(eq(roles.id, user.roleId));
-      const next: { roleId?: string; status?: 'active' | 'deactivated' } = {};
+      const next: { roleId?: string; status?: 'active' | 'deactivated'; warehouseId?: string | null } = {};
       let newRole = oldRole;
       if (patch.roleId && patch.roleId !== user.roleId) {
         const [r] = await tx.select().from(roles).where(eq(roles.id, patch.roleId));
@@ -181,6 +189,12 @@ export class UsersService {
         if (patch.status === 'active' && !user.passwordHash) throw new ConflictException({ message: 'This person never set a password. Resend the invitation instead.' });
         next.status = patch.status;
       }
+      // Warehouse team (9 Dec 2026): which warehouse they work in; anyone else has none.
+      if (patch.warehouseId !== undefined && patch.warehouseId !== user.warehouseId) {
+        if (newRole.baseRole !== 'warehouse' && patch.warehouseId) throw new BadRequestException({ message: 'Check the highlighted fields', fields: { warehouseId: 'Only the warehouse team works in one warehouse' } });
+        next.warehouseId = patch.warehouseId ? await this.assertWarehouse(tx, patch.warehouseId) : null;
+      }
+      if (next.roleId && newRole.baseRole !== 'warehouse' && user.warehouseId) next.warehouseId = null;
       if (!Object.keys(next).length) return { ok: true };
 
       // Never leave the team without an active System admin.
@@ -197,7 +211,8 @@ export class UsersService {
       await tx.update(users).set(next).where(eq(users.id, id));
       if (next.status === 'deactivated') await tx.update(sessions).set({ revokedAt: new Date() }).where(and(eq(sessions.userId, id), isNull(sessions.revokedAt)));
       const changes = diff({ role: oldRole.name, status: user.status }, { role: newRole.name, status: next.status ?? user.status }, ['role', 'status']);
-      const action = next.status === 'deactivated' ? 'member_deactivated' : next.status === 'active' ? 'member_reactivated' : 'role_changed';
+      if ('warehouseId' in next) changes.warehouseId = { from: user.warehouseId, to: next.warehouseId };
+      const action = next.status === 'deactivated' ? 'member_deactivated' : next.status === 'active' ? 'member_reactivated' : next.roleId ? 'role_changed' : 'warehouse_changed';
       await this.audit.log(auth, { category: 'users_access', action, recordType: 'user', recordId: id, recordLabel: `${user.name} · ${user.email}`, changes }, tx);
       return { ok: true };
     });

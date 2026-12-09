@@ -14,7 +14,10 @@ export interface ShipCard {
   waitingDays: number;
   redelivery: boolean;
   partDelivered: boolean;
-  lines: { flavour: Flavour; cartons: number; units: number }[];
+  /** Ships from (9 Dec 2026). */
+  warehouseId: string;
+  warehouseName: string;
+  lines: { flavour: Flavour; cartons: number; units: number; bestBefore: string[] }[];
   totalCartons: number;
   totalUnits: number;
 }
@@ -45,6 +48,7 @@ export interface LastCount {
 
 export interface WarehouseOverview {
   site: string | null;
+  warehouse: { id: string; name: string; isMain: boolean };
   tiles: { toShipOrders: number; toShipNumbers: string[]; toShipCartons: number; deliveredThisMonth: number; lastCount: LastCount | null };
   toShip: ShipCard[];
   delivered: DeliveredRow[];

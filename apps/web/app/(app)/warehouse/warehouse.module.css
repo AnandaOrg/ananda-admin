@@ -90,3 +90,10 @@
   inline-size: var(--space-2);
   block-size: var(--space-2);
 }
+
+/* Warehouse and contract: the warehouse and its contract side by side; stacked on the phone. */
+.contract {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-4);
+}
