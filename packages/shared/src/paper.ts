@@ -438,4 +438,7 @@ export function paperPage(d: PaperSpec, opts: { title: string; autoPrint?: boole
 /** What a broker can upload to their own order (10 Nov feedback). A proof of payment never confirms the payment. */
 export const ORDER_UPLOAD_KINDS = ['purchase_order', 'signed_order', 'payment_proof', 'delivery', 'other'] as const;
 export type OrderUploadKind = (typeof ORDER_UPLOAD_KINDS)[number];
+/** Why a broker archived one of their uploads (9 Dec 2026). "other" needs a note. */
+export const UPLOAD_ARCHIVE_REASONS = ['mistake', 'wrong_order', 'replaced', 'other'] as const;
+export type UploadArchiveReason = (typeof UPLOAD_ARCHIVE_REASONS)[number];
 export const ORDER_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;

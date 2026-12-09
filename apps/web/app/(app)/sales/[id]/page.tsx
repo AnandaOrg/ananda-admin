@@ -33,6 +33,8 @@ import {
   PageState,
   Phone,
   Pill,
+  Archive,
+  CaretDown,
   Select,
   Table,
   Tag,
@@ -50,6 +52,7 @@ import { NewSaleSheet } from '../NewSaleSheet';
 import { OrderActionSheet, type ActionKey } from './OrderActions';
 import { DocPanel, type DocItem } from './DocPanel';
 import { UploadSheet } from './UploadSheet';
+import { ArchiveSheet, type ArchiveTarget } from './ArchiveSheet';
 import { SmetniCreditNote, SmetniInvoiceNote, type OrderSmetni } from './SmetniState';
 import { ReviewPanel } from '../../home/ReviewPanel';
 import { useDecision } from '../../home/useDecision';
@@ -75,6 +78,9 @@ export interface OrderDoc {
   replaces: string | null;
   priceAdjustment: boolean;
   openedAt: string | null;
+  archivedAt: string | null;
+  archiveReason: string | null;
+  archiveNote: string | null;
 }
 
 export interface OrderDetail {
@@ -160,7 +166,9 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
   const tc = useTranslations('common');
   const router = useRouter();
   const search = useSearchParams();
-  const { canView, canEdit, isBroker, can: may } = useSession();
+  const { canView, canEdit, isBroker, can: may, me, readOnly } = useSession();
+  const [archiving, setArchiving] = useState<ArchiveTarget | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
   const { money, unit, num, date } = useFmt();
   const [action, setAction] = useState<ActionKey | null>(null);
   const [doc, setDoc] = useState<DocItem | null>(null);
@@ -242,7 +250,9 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
 
   // ---------- Documents, in order: proformas, payments, warehouse order, signed note, invoice, credit notes, uploads ----------
   const numberOf = (docId: string | null) => d.documents.find((x) => x.id === docId)?.number ?? null;
-  const items: (DocItem & { at: string; icon: typeof FileText; title: string; sub: string })[] = [];
+  const items: (DocItem & { at: string; icon: typeof FileText; title: string; sub: string; mine?: boolean })[] = [];
+  // 9 Dec 2026: archived uploads fold into their own list under the documents.
+  const archived: (DocItem & { at: string; title: string; sub: string })[] = [];
   for (const x of d.documents) {
     const at = x.createdAt;
     if (x.type === 'proforma') {
@@ -253,7 +263,12 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
     else if (x.type === 'delivery_note') items.push({ kind: 'file', doc: x, at, icon: CheckCircle, title: t('docs.deliveryNote'), sub: t('docs.byWarehouse', { date: date(at) }) });
     else if (x.type === 'upload') {
       const kind = x.uploadKind ? t(`docs.kinds.${x.uploadKind}`) : (x.label ?? x.fileName ?? '');
-      items.push({ kind: 'file', doc: x, at, icon: x.uploadKind === 'payment_proof' ? Bank : FileText, title: x.uploadKind === 'other' && x.description ? x.description : kind, sub: t('docs.uploadedBy', { date: date(at), name: x.createdByName ?? '' }) });
+      const title = x.uploadKind === 'other' && x.description ? x.description : kind;
+      const mine = !!x.createdById && x.createdById === me.user.id;
+      if (x.archivedAt) {
+        const why = x.archiveReason && t.has(`archive.reasons.${x.archiveReason}`) ? t(`archive.reasons.${x.archiveReason}`) : (x.archiveReason ?? '');
+        archived.push({ kind: 'file', doc: x, at, title, sub: [x.fileName ?? '', t('archive.on', { date: date(x.archivedAt) }), why, x.archiveNote ? `“${x.archiveNote}”` : '', mine ? '' : x.createdByName ?? ''].filter(Boolean).join(' · ') });
+      } else items.push({ kind: 'file', doc: x, at, icon: x.uploadKind === 'payment_proof' ? Bank : FileText, title, sub: mine ? t('docs.uploadedByYou', { date: date(at), name: x.fileName ?? '' }) : t('docs.uploadedBy', { date: date(at), name: x.createdByName ?? '' }), mine });
     }
   }
   const proformaNo = d.documents.filter((x) => x.type === 'proforma' && !x.supersededById).at(-1)?.number ?? null;
@@ -563,12 +578,54 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
                 {it.kind === 'doc' && it.doc.type === 'credit_note' && <SmetniCreditNote documentId={it.doc.id} smetni={d.smetni ?? null} canIssue={may('issue_invoices')} />}
               </span>
               <span className="row">
+                {/* The uploader's own files (9 Dec 2026): whether the Admin has seen it, and Archive. */}
+                {it.mine && it.kind === 'file' && (
+                  <Pill tone={!it.doc.openedAt ? 'info' : it.doc.uploadKind === 'payment_proof' ? 'warn' : 'good'}>
+                    {!it.doc.openedAt ? t('archive.pillNew') : it.doc.uploadKind === 'payment_proof' ? t('archive.pillChecking') : t('archive.pillSeen')}
+                  </Pill>
+                )}
                 <button type="button" className="an-iconbtn" aria-label={t('docs.open', { name: it.title })} onClick={() => setDoc(it)}>
                   <Icon as={Eye} />
                 </button>
+                {it.mine && it.kind === 'file' && !readOnly && (
+                  <button type="button" className="an-iconbtn" aria-label={t('archive.open', { name: it.title })} title={t('archive.cta')} onClick={() => setArchiving({ id: it.doc.id, title: it.title, sub: it.sub })}>
+                    <Icon as={Archive} />
+                  </button>
+                )}
               </span>
             </div>
           ))}
+        </div>
+      )}
+      {archived.length > 0 && (
+        <div className="stack tight" style={{ marginTop: 'var(--space-3)' }}>
+          <button type="button" className="an-doc sales-archtog" aria-expanded={showArchived} onClick={() => setShowArchived((v) => !v)}>
+            <span className="ico">
+              <Icon as={Archive} />
+            </span>
+            <span className="grow t">{t('archive.list', { n: archived.length })}</span>
+            <span className="caret">
+              <Icon as={CaretDown} size="sm" />
+            </span>
+          </button>
+          {showArchived &&
+            archived.map((it, i) => (
+              <div key={i} className="an-doc">
+                <span className="ico">
+                  <Icon as={Archive} />
+                </span>
+                <span className="grow">
+                  <span className="t">{it.title}</span>
+                  <span className="sub">{it.sub}</span>
+                </span>
+                <span className="row">
+                  <Pill tone="mute">{t('archive.pill')}</Pill>
+                  <button type="button" className="an-iconbtn" aria-label={t('docs.open', { name: it.title })} onClick={() => setDoc(it)}>
+                    <Icon as={Eye} />
+                  </button>
+                </span>
+              </div>
+            ))}
         </div>
       )}
       {can('upload') && (
@@ -800,6 +857,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
       </div>
 
       <OrderActionSheet action={action} detail={d} onClose={() => setAction(null)} onDeleted={() => router.replace('/sales')} />
+      <ArchiveSheet orderId={o.id} orderLabel={`${o.number} · ${customerName}`} file={archiving} onClose={() => setArchiving(null)} />
       <DocPanel item={doc} detail={d} onClose={() => setDoc(null)} />
       <ReviewPanel id={reviewing} onClose={() => setReviewing(null)} />
       <AskSupplierFor purchaseId={asking} askedOn={null} onClose={() => setAsking(null)} />

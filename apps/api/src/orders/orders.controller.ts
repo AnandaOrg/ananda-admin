@@ -10,6 +10,7 @@ import {
   orderDraftSchema,
   partDeliveryOutcomeSchema,
   sendToWarehouseSchema,
+  archiveUploadSchema,
   specialPriceSchema,
 } from '@ananda/shared';
 import { Access, Auth, Sensitive, type AuthContext } from '../common/context';
@@ -145,6 +146,14 @@ export class OrdersController {
   @HttpCode(200)
   uncancel(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
     return this.orders.uncancel(auth, id);
+  }
+
+  /** Archive one of your own uploads with a reason (and a note for "Something else"). Nothing is deleted. */
+  @Access('edit', 'sales')
+  @Post(':id/uploads/:documentId/archive')
+  @HttpCode(200)
+  archiveUpload(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Param('documentId', uuid) documentId: string, @Body(new ZodPipe(archiveUploadSchema)) body: z.infer<typeof archiveUploadSchema>) {
+    return this.orders.archiveUpload(auth, id, documentId, body);
   }
 
   /** A broker's upload on their own order (multipart: file, kind, description). Admins are told. */

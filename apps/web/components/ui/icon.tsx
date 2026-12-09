@@ -4,6 +4,7 @@ import type { Icon as PhosphorIcon } from '@phosphor-icons/react';
 
 // Phosphor Regular only (design system: Iconography).
 export {
+  Archive,
   ArrowClockwise,
   ArrowLeft,
   ArrowCounterClockwise,

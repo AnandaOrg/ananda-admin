@@ -254,6 +254,10 @@ export class OrdersService {
         replaces: str(x.replaces),
         priceAdjustment: x.priceAdjustment === true,
         openedAt: str(x.openedAt),
+        // Archived by the broker who uploaded it (9 Dec 2026): kept, shown under Archived with the reason.
+        archivedAt: str(x.archivedAt),
+        archiveReason: str(x.archiveReason),
+        archiveNote: str(x.archiveNote),
       };
     });
     const visibleDocs = auth.perms.scope === 'shipping' ? shownDocs.filter((d) => d.type === 'delivery_note') : shownDocs;
@@ -1204,6 +1208,25 @@ export class OrdersService {
       const admins = (await this.notify.userIdsWithRoles(['system_admin', 'admin'], tx)).filter((u) => u !== auth.user.id);
       await this.notify.send('broker_upload', { users: admins }, { broker: auth.user.name, doc: kind === 'other' && description ? description : UPLOAD_DOC[kind], docKind: kind === 'other' && description ? 'custom' : kind, order: order.number, customer: c?.name ?? '' }, `/sales/${id}`, tx);
       return { id: doc.id };
+    });
+  }
+
+  /**
+   * Archive an upload (9 Dec 2026). Only the person who uploaded it can; nothing is deleted. The file moves
+   * to Archived on the order, and the Admin can still open it and see the reason.
+   */
+  async archiveUpload(auth: AuthContext, id: string, documentId: string, input: { reason: string; note?: string }) {
+    return this.db.transaction(async (tx) => {
+      const { order } = await this.load(auth, id, tx, true);
+      const [doc] = await tx.select().from(documents).where(and(eq(documents.id, documentId), eq(documents.orderId, id))).for('update');
+      const data = (doc?.data ?? {}) as Record<string, unknown>;
+      if (!doc || doc.type !== 'upload' || !data.uploadKind) throw new NotFoundException({ message: 'File not found' });
+      if (doc.createdById !== auth.user.id) throw new ForbiddenException({ message: 'Only the person who uploaded it can archive it' });
+      if (data.archivedAt) throw new ConflictException({ message: 'This file is already archived' });
+      const note = input.note?.trim() || null;
+      await tx.update(documents).set({ data: { ...data, archivedAt: new Date().toISOString(), archivedById: auth.user.id, archiveReason: input.reason, archiveNote: note } }).where(eq(documents.id, documentId));
+      await this.audit.log(auth, { category: 'documents', action: 'document_archived', recordType: 'order', recordId: id, recordLabel: order.number, meta: { documentId, kind: data.uploadKind, fileName: doc.fileName, reason: input.reason, note } }, tx);
+      return { ok: true };
     });
   }
 

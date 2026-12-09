@@ -323,7 +323,8 @@
     "openFile": "Open file",
     "fileFoot": "The file opens in its own viewer.",
     "paymentNotice": "A proof of payment helps, but the payment is still confirmed from the bank.",
-    "downloadFile": "Download"
+    "downloadFile": "Download",
+    "uploadedByYou": "{date} · {name}, by you"
   },
   "mail": {
     "title": "E-mail",
@@ -499,5 +500,29 @@
     "cta": "Send to {name} warehouse",
     "none": "{name} · none of these in stock",
     "shortSome": "{name} is short of these cartons. Move stock there first, or ship from {other}."
+  },
+  "archive": {
+    "title": "Archive this file?",
+    "why": "Why archive it?",
+    "reasons": {
+      "mistake": "Uploaded by mistake",
+      "wrong_order": "Wrong order",
+      "replaced": "A newer file replaces it",
+      "other": "Something else"
+    },
+    "noteOptional": "Add a note (optional)",
+    "noteNeeded": "What happened? (needed)",
+    "notePh": "For example: the customer sent a clearer copy",
+    "notePhNeeded": "Tell the Admin why",
+    "cta": "Archive",
+    "open": "Archive {name}",
+    "foot": "Nothing is deleted. The file moves to Archived on this order, and the Admin can still open it and see the reason.",
+    "done": "Archived. The Admin can still open it and see the reason.",
+    "list": "Archived · {n}",
+    "pill": "Archived",
+    "on": "archived {date}",
+    "pillNew": "New",
+    "pillChecking": "Admin checking",
+    "pillSeen": "Seen by Admin"
   }
 }

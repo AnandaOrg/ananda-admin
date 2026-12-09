@@ -170,6 +170,10 @@ export const eventStockSchema = z.object({ direction: z.enum(['to_event', 'back'
 export const eventAddBrokerSchema = z.object({ brokerId: id });
 export const eventRemoveBrokerSchema = z.object({ message: text(200).optional() });
 export const eventAnswerSchema = z.object({ accept: z.boolean() });
+/** Archive an upload (9 Dec 2026): nothing is deleted; the reason (and for "other" a note) is kept with it. */
+export const archiveUploadSchema = z
+  .object({ reason: z.enum(['mistake', 'wrong_order', 'replaced', 'other']), note: text(200).optional() })
+  .refine((v) => v.reason !== 'other' || !!v.note?.trim(), { message: 'Say what happened', path: ['note'] });
 
 /** New expense: "Already paid" on asks how it was paid; off asks for a due date and saves it as To pay. */
 export const expenseSchema = z
